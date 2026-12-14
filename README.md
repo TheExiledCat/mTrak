@@ -1,4 +1,4 @@
-# mTrak v0.9.0
+# mTrak v0.10.0
 
 A lightweight MIDI tracker for the terminal.
 

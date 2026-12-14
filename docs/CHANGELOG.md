@@ -1,5 +1,36 @@
 # Changelog
 
+## v0.10.0 - 2026-12-14
+
+### Added
+
+- **A track count per pattern, 1 to 16.** Patterns still start with 8 tracks. `Alt+>` adds a
+  track to the open pattern and `Alt+<` removes the last one, notes included (undo brings them
+  back). The count shows as `TRK` in the pattern info and in the header above the row numbers,
+  in hex or decimal like the row numbers. A new pattern starts with the track count of the
+  pattern you were on.
+- **Scrolling track view.** The pattern editor shows as many tracks as fit the terminal and
+  scrolls with the cursor when they don't all fit. `Alt+/` jumps between the first and last
+  tracks, and `Alt+Q`-`I` jump to the first eight tracks on screen.
+- **Chord mode.** `Alt+Shift+C` turns it on and off, shown as `CHRD MODE` in the status bar.
+  While it's on, every note you enter, from the keyboard or a MIDI controller, also moves the
+  cursor one track to the right, wrapping from the last track to the first, on top of the line
+  add. Set the line add to 0 to put a chord on one row. Held keys are ignored in chord mode, so
+  holding a key doesn't fill the row.
+- **Docs.** The README is split into an install guide, a user guide and the roadmap in `docs/`,
+  and the user guide now ships in the release zips.
+
+### Changed
+
+- Projects can hold patterns with other track counts than 8. They load as before in this
+  version, but older versions of mTrak refuse a project that has one.
+- The labels in the status bar (play mode, rec, lock) now always have a space between them.
+
+### Fixed
+
+- Removing a track while a note is sounding on it now ends the note instead of leaving it
+  hanging.
+
 ## v0.9.0 - 2026-11-09
 
 ### Added
