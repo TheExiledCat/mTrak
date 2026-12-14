@@ -34,6 +34,17 @@ a block to copy (`Alt+C`), cut (`Alt+X`), paste (`Alt+V`) or transpose, and `Alt
 volumes, or the command values on the command column, in a straight line between the ones
 above and below the cursor. `Ctrl+Z` undoes and `Ctrl+Y` redoes.
 
+## Tracks
+
+A pattern has 1 to 16 tracks, 8 by default. `Alt+>` adds a track and `Alt+<` removes the last
+one, along with its notes (undo brings them back). The count belongs to the pattern, and a new
+pattern starts with the track count of the one you were on. The row number header shows how many
+tracks the pattern has.
+
+mTrak shows as many tracks as fit the terminal. If they don't all fit, the view scrolls with the
+cursor, and `Alt+/` jumps between the first and last tracks. `Alt+Q`-`I` jump to the first
+eight tracks on screen.
+
 ## Playing and recording
 
 `Enter` plays the song from the current sequence position, `Ctrl+Space` the current pattern,
