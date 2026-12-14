@@ -128,6 +128,8 @@ pub enum TimelineAction {
     },
 
     RowLock,
+    /// Entering a note moves the cursor one track to the right as well as down by the line add.
+    ChordMode,
     LoopBlock,
     /// Command values on the command column, volumes anywhere else.
     Fill,
@@ -283,6 +285,7 @@ fn normal_keymap() -> Keymap<TimelineAction> {
         Keymap::new("pattern")
             .bind(Key::char(' '), ToggleEdit, "Edit")
             .bind(Key::ctrl('l'), RowLock, "Lock")
+            .bind(Key::alt('C'), ChordMode, "Chord")
             .bind(Key::ctrl('b'), LoopBlock, "Loop")
             .bind(Key::plain(KeyCode::Esc), ToggleRecord, "Rec")
             .bind(Key::char(NOTE_OFF_KEY), NoteOff, "Off"),
@@ -295,6 +298,7 @@ fn edit_keymap() -> Keymap<TimelineAction> {
         Keymap::new("pattern")
             .bind(Key::char(' '), ToggleEdit, "Edit")
             .bind(Key::ctrl('l'), RowLock, "Lock")
+            .bind(Key::alt('C'), ChordMode, "Chord")
             .bind(Key::ctrl('b'), LoopBlock, "Loop")
             .bind(Key::plain(KeyCode::Esc), ToggleRecord, "Rec")
             .bind(Key::char(NOTE_OFF_KEY), NoteOff, "Off")
@@ -471,6 +475,7 @@ pub struct TimeLineView {
     normal_keys: Keymap<TimelineAction>,
     edit_keys: Keymap<TimelineAction>,
     row_lock: bool,
+    chord_mode: bool,
 }
 impl TimeLineView {
     pub fn new() -> Self {
@@ -486,6 +491,7 @@ impl TimeLineView {
             normal_keys: normal_keymap(),
             edit_keys: edit_keymap(),
             row_lock: false,
+            chord_mode: false,
         };
     }
 
@@ -572,7 +578,7 @@ impl TimeLineView {
                             NotePitch::new(note),
                             vel,
                         );
-                        self.advance(state);
+                        self.advance_after_note(state);
                     }
                 }
                 midi::Message::NoteOff(_, note, _) | midi::Message::NoteOn(_, note, 0) => {
@@ -847,6 +853,7 @@ impl KeyActions for TimeLineView {
                 let first_row = block.row as usize;
                 state.play_block(first_row, first_row + block.height as usize - 1);
             }
+            TimelineAction::ChordMode => self.chord_mode = !self.chord_mode,
             TimelineAction::RowLock => {
                 self.row_lock = !self.row_lock;
                 if self.row_lock {
@@ -896,6 +903,7 @@ impl KeyActions for TimeLineView {
             CopyBlock => "Copy the marked block",
             PasteBlock => "Paste block at the cursor",
             RowLock => "Enable row lock",
+            ChordMode => "Toggle chord mode, where entering a note moves to the next track",
             Transpose {
                 area,
                 all_instruments,
@@ -978,6 +986,15 @@ impl TimeLineView {
         let row_count = state.active_pattern().row_count();
         self.row_index = wrap_step(self.row_index, state.line_add as i32, row_count);
     }
+    /// Moves on after a note was entered: down by the line add and, in chord mode, one track
+    /// to the right.
+    fn advance_after_note(&mut self, state: &AppState) {
+        self.advance(state);
+        if self.chord_mode {
+            let track_count = state.active_pattern().track_count;
+            self.track_index = wrap_step(self.track_index, 1, track_count as u16);
+        }
+    }
     /// Edits the event under the cursor, then moves down by the line add like entering a note.
     fn edit_and_advance(&mut self, state: &mut AppState, edit: impl FnOnce(&mut Note)) {
         let row = self.row_index as usize;
@@ -986,6 +1003,10 @@ impl TimeLineView {
     }
 
     fn enter_note(&mut self, state: &mut AppState, key: KeyEvent) -> bool {
+        // a held key would fill the whole row of tracks
+        if self.chord_mode && key.kind == KeyEventKind::Repeat {
+            return state.play_key(self.track_index as usize, key).is_some();
+        }
         let row = self.row_index as usize;
         if state
             .enter_key(self.track_index as usize, row, key)
@@ -993,7 +1014,7 @@ impl TimeLineView {
         {
             return false;
         }
-        self.advance(state);
+        self.advance_after_note(state);
         return true;
     }
     fn enter_instrument(&mut self, state: &mut AppState, instrument: u8) -> bool {
@@ -1157,15 +1178,22 @@ impl TimeLineView {
             PlayMode::Paused => vec![],
         };
         if state.recording {
-            if !spans.is_empty() {
-                spans.push(Span::raw(" "));
-            }
             spans.push(Span::styled("-- REC MODE --", recording));
         }
         if self.row_lock {
             spans.push(Span::styled("-- LOCK --", recording));
         }
-        Line::from(spans).centered().render(area, buf);
+        if self.chord_mode {
+            spans.push(Span::raw("-- CHRD MODE --"));
+        }
+        let mut line = Line::default().centered();
+        for (i, span) in spans.into_iter().enumerate() {
+            if i > 0 {
+                line.push_span(" ");
+            }
+            line.push_span(span);
+        }
+        line.render(area, buf);
     }
 
     fn render_line_numbers(
@@ -1602,6 +1630,49 @@ mod tests {
         press(&mut state, &mut view, 'z');
         assert_eq!(view.row_index, 6);
         assert!(has_note(&state, 2, 0));
+    }
+
+    #[test]
+    fn chord_mode_moves_right_after_each_note_and_still_follows_line_add() {
+        let (mut state, mut view) = editor();
+        view.perform(TimelineAction::ChordMode, &mut state).unwrap();
+        state.line_add = 0;
+        for c in ['z', 'c', 'g'] {
+            press(&mut state, &mut view, c);
+        }
+        assert_eq!((view.row_index, view.track_index), (0, 3));
+        assert!(has_note(&state, 0, 0) && has_note(&state, 0, 1) && has_note(&state, 0, 2));
+
+        state.line_add = 2;
+        press(&mut state, &mut view, 'z');
+        assert_eq!((view.row_index, view.track_index), (2, 4));
+
+        view.track_index = 7;
+        press(&mut state, &mut view, 'z');
+        assert_eq!(view.track_index, 0);
+
+        view.perform(TimelineAction::ChordMode, &mut state).unwrap();
+        press(&mut state, &mut view, 'z');
+        assert_eq!(view.track_index, 0);
+    }
+
+    #[test]
+    fn chord_mode_ignores_held_keys() {
+        let (mut state, mut view) = editor();
+        view.perform(TimelineAction::ChordMode, &mut state).unwrap();
+        state.line_add = 0;
+        let mut key = KeyEvent::new(KeyCode::Char('z'), KeyModifiers::NONE);
+        view.handle_event(&mut state, &Event::Key(key));
+        key.kind = KeyEventKind::Repeat;
+        for _ in 0..3 {
+            assert!(view.handle_event(&mut state, &Event::Key(key)));
+        }
+        assert_eq!(view.track_index, 1);
+        assert!(!has_note(&state, 0, 1));
+
+        view.perform(TimelineAction::ChordMode, &mut state).unwrap();
+        view.handle_event(&mut state, &Event::Key(key));
+        assert!(has_note(&state, 0, 1));
     }
 
     #[test]
