@@ -81,7 +81,7 @@ pub enum TimelineAction {
     RowDown,
     PrevTrack,
     NextTrack,
-    /// When the terminal is too narrow for every track, jumps between the first and last tracks.
+    /// Jumps between the first and last tracks when the terminal can't show them all.
     TogglePage,
     PrevColumn,
     NextColumn,
@@ -404,8 +404,7 @@ fn track_jump(key: &KeyEvent) -> Option<u8> {
     return Some(constants::TRACK_JUMP_KEYS.iter().position(|&k| k == c)? as u8);
 }
 
-/// The first track to draw so the cursor is on screen and as many of the `capacity` tracks fit as
-/// possible, moving `start` as little as it can.
+/// The first track to draw: `start`, moved just far enough to keep the cursor in view.
 fn window_start(track_count: u8, capacity: u8, cursor: u8, start: u8) -> u8 {
     let capacity = capacity.clamp(1, track_count.max(1));
     let start = start.min(track_count.saturating_sub(capacity));
@@ -628,7 +627,7 @@ impl KeyActions for TimeLineView {
                     };
                     self.track_index = (self.view_start + offset).min(count - 1);
                 } else {
-                    state.notify("ALL TRACKS SHOWN");
+                    state.notify(format!("{count} TRACKS"));
                 }
             }
             TimelineAction::PrevColumn => {
@@ -863,7 +862,7 @@ impl KeyActions for TimeLineView {
         return match action {
             RowUp => "Move up a row",
             RowDown => "Move down a row",
-            TogglePage => "Show the other half of the tracks",
+            TogglePage => "Jump between the first and last tracks when they don't all fit",
             PrevTrack => "Previous track",
             NextTrack => "Next track",
             PrevColumn => "Move left a column",
@@ -1199,7 +1198,13 @@ impl TimeLineView {
             .right_aligned()
             .render(area, buf);
         if state.config.track_numbers {
-            Paragraph::new("No.").right_aligned().render(area, buf);
+            let count = state.active_pattern().track_count as u16;
+            let count = if state.config.hex_line_numbers {
+                format!("{count:02X}")
+            } else {
+                format!("{count:02}")
+            };
+            Paragraph::new(count).right_aligned().render(area, buf);
         }
     }
 
@@ -1419,7 +1424,7 @@ impl MtrakWidget for TimeLineView {
         sections.push(
             HelpSection::new("Pattern editor")
                 .entries(normal)
-                .entry(format!("{alt}Q-I"), "Jump to track 1-8 of the page")
+                .entry(format!("{alt}Q-I"), "Jump to the 1st-8th track on screen")
                 .entry("Fn1-8", "Set octave")
                 .entry("Z-, / Q-I", "Play a note on the current track"),
         );
@@ -1464,7 +1469,7 @@ impl MtrakWidget for TimeLineView {
             2 * LINE_NUMBERS_WIDTH
         };
         let fitting = top_bottom[1].width.saturating_sub(2 + numbers_width + 1) / (track_width - 1);
-        self.capacity = (fitting as u8).clamp(1, pattern.track_count);
+        self.capacity = fitting.min(pattern.track_count as u16).max(1) as u8;
         self.view_start = window_start(
             pattern.track_count,
             self.capacity,

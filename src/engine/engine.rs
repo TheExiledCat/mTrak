@@ -405,14 +405,27 @@ impl MtrakEngine {
         }
     }
 
-    /// Stores the engine's copy of a pattern and cuts newly muted notes if it is playing.
+    /// Stores the engine's copy of a pattern. If it is the one at the play position, notes on
+    /// tracks it no longer has are released and newly muted ones are cut.
     fn set_pattern(&mut self, id: PatternId, pattern: Arc<Pattern>) {
         if id.0 as usize >= self.patterns.len() {
             self.patterns
                 .resize_with(id.0 as usize + 1, Default::default);
         }
+        let old_track_count = self.patterns[id.0 as usize].track_count;
+        let new_track_count = pattern.track_count;
         self.patterns[id.0 as usize] = pattern;
-        if self.clock.is_some() && id == self.position.pattern {
+        if id != self.position.pattern {
+            return;
+        }
+        if new_track_count < old_track_count {
+            let mut out = vec![];
+            for track in new_track_count..old_track_count {
+                self.voices.cut(track as usize, &mut out);
+            }
+            self.dispatch_messages(out);
+        }
+        if self.clock.is_some() {
             self.release_muted();
         }
     }
@@ -2317,6 +2330,33 @@ mod tests {
         control.next_row();
         harness.next_row();
         assert_eq!(harness.messages(), control.messages());
+    }
+
+    #[test]
+    fn removing_a_track_releases_its_note() {
+        let mut wide = Pattern::with_track_count(4, 16);
+        wide.set_event(0, 9, note("C-4 2 40"));
+        let mut harness = Harness::new(vec![wide]);
+        harness
+            .engine
+            .apply(EngineCommand::PlayPattern(PatternId(0)));
+        assert!(
+            harness
+                .messages()
+                .iter()
+                .any(|m| matches!(m, Message::NoteOn(..)))
+        );
+        let mut shorter = pattern(4, &[]);
+        shorter.set_track_count(4);
+        harness
+            .engine
+            .apply(EngineCommand::SetPattern(PatternId(0), Arc::new(shorter)));
+        assert!(
+            harness
+                .messages()
+                .iter()
+                .any(|m| matches!(m, Message::NoteOff(..)))
+        );
     }
 
     #[test]
