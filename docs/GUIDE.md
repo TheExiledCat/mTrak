@@ -34,6 +34,11 @@ a block to copy (`Alt+C`), cut (`Alt+X`), paste (`Alt+V`) or transpose, and `Alt
 volumes, or the command values on the command column, in a straight line between the ones
 above and below the cursor. `Ctrl+Z` undoes and `Ctrl+Y` redoes.
 
+`Alt+Shift+C` turns chord mode on and off, shown as `CHRD MODE` above the pattern. While it's on,
+every note you enter also moves the cursor one track to the right, wrapping from the last track
+back to the first, so a chord goes across a row. The cursor still moves down by the line add, so
+set that to 0 to keep the chord on one row.
+
 ## Tracks
 
 A pattern has 1 to 16 tracks, 8 by default. `Alt+>` adds a track and `Alt+<` removes the last
