@@ -94,7 +94,7 @@ The effects on an instrument's channel, in the order notes go through them. Each
 
 | Field     | Type          | Contents                                                     |
 | --------- | ------------- | ------------------------------------------------------------ |
-| `kind`    | string        | Which effect it is: `Eq`, `Arp`, `Harmonize`, `Lfo`, `Echo`, `Envelope`, `Swing`, `Randomize`, `Scale`, `NoteToCc` or `Probability`, see below |
+| `kind`    | string        | Which effect it is: `Eq`, `Arp`, `Harmonize`, `Lfo`, `Echo`, `Envelope`, `Swing`, `Randomize`, `Scale`, `NoteToCc` or `Probability`, see below. An effect from a plugin is `plugin:` and the path of its script in the plugins folder, e.g. `plugin:drums/octaver.lua`, and has the values and CCs of the parameters the script lists |
 | `values`  | array of ints | Each of the effect's parameters, `0`-`255`, in the order below |
 | `enabled` | bool          | `false` if the effect is turned off: notes pass it unchanged, and it keeps its place and values |
 | `param_ccs` | array of ints or nils | The CC each parameter follows, `0`-`127`, in the same order as `values`; nil for none. Parameters past its end follow none |

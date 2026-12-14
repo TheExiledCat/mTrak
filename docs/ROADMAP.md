@@ -29,6 +29,7 @@ Planned features, in no particular order:
     - [X] clearing blocks
 - [x] **Prebuilt binaries** for Linux, Windows and macOS on every release
 - [X] Selectable track counts other than 8 (1 to 16 per pattern)
+- [X] **Plugins**: MIDI effects written in Lua (see [PLUGINS.md](PLUGINS.md))
 - [ ] Polyphonic note entering (arming multiple tracks so chords can be entered)
 - [ ] **More commands**
     - [X] Retrig (`R`, FT2's multi retrig) and retrig note (`E9`)

@@ -11,7 +11,8 @@ on startup if it doesn't exist yet:
 
 On Linux it follows `XDG_CONFIG_HOME`, if that's set.
 
-The config folder holds `config.toml`, `keybinds.toml` and a `themes` folder. `config.toml` and
+The config folder holds `config.toml`, `keybinds.toml`, a `themes` folder and a `plugins` folder
+for [plugins](PLUGINS.md). `config.toml` and
 `keybinds.toml` are written with their defaults when they're missing, so deleting one resets
 it. The `themes` folder always holds the [example
 themes](https://github.com/TheExiledCat/mTrak/tree/main/example_themes): any that are missing
