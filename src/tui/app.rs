@@ -516,6 +516,7 @@ pub struct AppState {
     midi_in_sender: Sender<Message>,
     midi_in_receiver: Receiver<Message>,
     pending_midi_input: Vec<Message>,
+    learning: Option<LearnTarget>,
     undo_stack: UndoStack<AppStateAction>,
     cursor_jump: Option<CursorJump>,
     has_changes: bool,
@@ -576,6 +577,7 @@ impl AppState {
             midi_in_sender,
             midi_in_receiver,
             pending_midi_input: vec![],
+            learning: None,
             midi_out_client,
             time: Duration::ZERO,
             playback_start_time: None,
@@ -645,6 +647,7 @@ impl AppState {
             self.event_history.push_back(event);
         }
         self.pending_midi_input = self.midi_in_receiver.try_iter().collect();
+        self.learn_cc();
 
         let status = self.engine.status();
         if status.play_mode() == PlayMode::Paused {
@@ -1405,6 +1408,39 @@ impl AppState {
         return !self.has_changes && self.saved_position == self.undo_stack.position();
     }
 
+    /// The effect parameter waiting to be mapped to the next CC from the MIDI input.
+    pub fn learning(&self) -> Option<LearnTarget> {
+        return self.learning;
+    }
+    pub fn start_learning(&mut self, target: LearnTarget) {
+        self.learning = Some(target);
+    }
+    pub fn stop_learning(&mut self) {
+        self.learning = None;
+    }
+    /// Maps the learning parameter to the first CC in the input, and keeps that CC from
+    /// reaching the instrument.
+    fn learn_cc(&mut self) {
+        let Some(target) = self.learning else {
+            return;
+        };
+        let Some(cc) = self
+            .pending_midi_input
+            .iter()
+            .find_map(|message| match message {
+                Message::ControlChange(_, cc, _) => Some(*cc),
+                _ => None,
+            })
+        else {
+            return;
+        };
+        self.pending_midi_input.retain(
+            |message| !matches!(message, Message::ControlChange(_, number, _) if *number == cc),
+        );
+        self.learning = None;
+        self.set_effect_param_cc(target.instrument, target.effect, target.param, Some(cc));
+        self.notify(format!("CC {cc} MAPPED"));
+    }
     pub fn drain_midi_input(&mut self) -> Vec<Message> {
         return std::mem::take(&mut self.pending_midi_input);
     }
@@ -1689,6 +1725,14 @@ impl AppState {
         });
     }
 }
+/// An effect parameter that is waiting for a CC to follow.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct LearnTarget {
+    pub instrument: u8,
+    pub effect: usize,
+    pub param: usize,
+}
+
 /// The active pattern's cells as text, so rendering doesn't format every note each frame.
 /// Each cell keeps the note it was formatted from and is only reformatted when that changes.
 pub struct TrackCache {
@@ -1849,6 +1893,51 @@ mod tests {
         state.set_effect_param_cc(1, 0, 1, None);
         assert_eq!(state.project().instruments[1].effects[0].param_cc(1), None);
         assert!(state.has_changes);
+    }
+
+    fn learning_state() -> (AppState, LearnTarget) {
+        let mut state = effect_state();
+        state.add_effect(1, EffectKind::Echo);
+        let target = LearnTarget {
+            instrument: 1,
+            effect: 0,
+            param: 1,
+        };
+        state.start_learning(target);
+        return (state, target);
+    }
+
+    fn cc(number: u8) -> Message {
+        return Message::ControlChange(Channel::Ch1, number, 64);
+    }
+
+    #[test]
+    fn learning_maps_the_parameter_to_the_first_cc_and_keeps_it_from_the_instrument() {
+        let (mut state, _) = learning_state();
+        let note = Message::NoteOn(Channel::Ch1, 60, 100);
+        state.pending_midi_input = vec![note.clone(), cc(0x4A), cc(0x10), cc(0x4A)];
+        state.learn_cc();
+        let settings = &state.project().instruments[1].effects[0];
+        assert_eq!(settings.param_cc(1), Some(0x4A));
+        assert_eq!(state.learning(), None);
+        assert_eq!(state.drain_midi_input(), vec![note, cc(0x10)]);
+        assert!(state.has_changes);
+    }
+
+    #[test]
+    fn learning_waits_for_a_cc_and_can_be_cancelled() {
+        let (mut state, target) = learning_state();
+        state.pending_midi_input = vec![Message::NoteOn(Channel::Ch1, 60, 100)];
+        state.learn_cc();
+        assert_eq!(state.learning(), Some(target));
+        assert_eq!(state.project().instruments[1].effects[0].param_cc(1), None);
+        assert_eq!(state.drain_midi_input().len(), 1);
+
+        state.stop_learning();
+        state.pending_midi_input = vec![cc(0x4A)];
+        state.learn_cc();
+        assert_eq!(state.project().instruments[1].effects[0].param_cc(1), None);
+        assert_eq!(state.drain_midi_input(), vec![cc(0x4A)]);
     }
 
     #[test]

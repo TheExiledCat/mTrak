@@ -15,10 +15,10 @@ use crate::{
     },
     engine::effects::{Param, ParamKind, ValueLabel, effect_params},
     tui::{
-        app::AppState,
+        app::{AppState, LearnTarget},
         framework::dialog::{
             Buttons, Checkbox, Dialog, DialogFields, DialogResult, Field, InfoLevel, Label, Link,
-            List, ListEvent, NumberBox, Select, TextPrompt,
+            List, ListEvent, NumberBox, Press, Select, TextPrompt,
         },
         glyphs,
     },
@@ -639,30 +639,70 @@ fn open_cc_mapping_dialog(state: &mut AppState, instrument: u8, effect: usize) {
     let params = effect_params(settings.kind);
     let title = format!("{} {:X} CC mapping", settings.kind.name(), effect);
     let mut dialog = Dialog::new(title);
-    let fields: Vec<Field<usize>> = params
+    let learn_target = move |param| LearnTarget {
+        instrument,
+        effect,
+        param,
+    };
+    let fields: Vec<(Field<usize>, Field<Press>)> = params
         .iter()
         .enumerate()
         .map(|(index, param)| {
+            let target = learn_target(index);
             let selected = settings.param_cc(index).map_or(0, |cc| cc as usize + 1);
-            dialog.add_field(
+            let select = dialog.add_field(
                 Select::new(cc_options(state))
                     .label(param.name)
                     .selected(selected)
-                    .typed_from(1),
-            )
+                    .typed_from(1)
+                    .follow(move |state| mapped_option(state, target)),
+            );
+            let learn = dialog.add_field(Buttons::new(vec!["Learn"]).labels_from(move |state| {
+                let label = match state.learning() == Some(target) {
+                    true => "Listening, move a control",
+                    false => "Learn",
+                };
+                return vec![label.to_owned()];
+            }));
+            return (select, learn);
         })
         .collect();
     let dialog = dialog
         .close_on_esc()
         .focus_first()
         .on_update(move |state, dialog| {
-            if let Some(index) = fields.iter().position(|field| dialog.changed(*field)) {
-                let cc = dialog.get(fields[index]).checked_sub(1).map(|cc| cc as u8);
-                state.set_effect_param_cc(instrument, effect, index, cc);
+            for (index, (select, learn)) in fields.iter().enumerate() {
+                let target = learn_target(index);
+                if dialog.changed(*learn) {
+                    match state.learning() == Some(target) {
+                        true => state.stop_learning(),
+                        false => state.start_learning(target),
+                    }
+                }
+                if dialog.changed(*select) {
+                    let cc = dialog.get(*select).checked_sub(1).map(|cc| cc as u8);
+                    state.set_effect_param_cc(instrument, effect, index, cc);
+                    if state.learning() == Some(target) {
+                        state.stop_learning();
+                    }
+                }
             }
+            return Ok(());
+        })
+        .on_submit(|state, _| {
+            state.stop_learning();
             return Ok(());
         });
     state.open_dialog(dialog);
+}
+
+/// The option of a CC list that a parameter's mapping is on: 0 for none, then the CCs.
+fn mapped_option(state: &AppState, target: LearnTarget) -> usize {
+    return state.project().instruments[target.instrument as usize]
+        .effects
+        .get(target.effect)
+        .and_then(|settings| settings.param_cc(target.param))
+        .map_or(0, |cc| cc as usize + 1);
 }
 
 /// Every CC number with its name, in hex or decimal as the config says.
@@ -894,7 +934,11 @@ impl MetronomeFields {
 mod tests {
     use std::{cell::RefCell, rc::Rc};
 
-    use ratatui::crossterm::event::{Event, KeyCode, KeyEvent, KeyModifiers};
+    use ratatui::{
+        buffer::Buffer,
+        crossterm::event::{Event, KeyCode, KeyEvent, KeyModifiers},
+        layout::Rect,
+    };
 
     use super::*;
     use crate::{
@@ -1235,5 +1279,55 @@ mod tests {
             dialog.handle_event(&mut state, &press(code));
             assert!(dialog.is_closed(), "{code:?}");
         }
+    }
+
+    #[test]
+    fn the_learn_button_maps_a_parameter_and_the_dialog_shows_it() {
+        let mut state = AppState::new(Project::empty(), Theme::monochrome()).unwrap();
+        let instrument = state.active_instrument;
+        state.add_effect(instrument, EffectKind::Arp);
+        open_cc_mapping_dialog(&mut state, instrument, 0);
+        let mut dialog = state.take_pending_dialogs().remove(0);
+        let press = |code| Event::Key(KeyEvent::new(code, KeyModifiers::NONE));
+        // from the first parameter's list to its learn button
+        for code in [KeyCode::Tab, KeyCode::Char(' ')] {
+            dialog.handle_event(&mut state, &press(code));
+        }
+        let target = LearnTarget {
+            instrument,
+            effect: 0,
+            param: 0,
+        };
+        assert_eq!(state.learning(), Some(target));
+
+        // pressing it again cancels
+        dialog.handle_event(&mut state, &press(KeyCode::Char(' ')));
+        assert_eq!(state.learning(), None);
+        dialog.handle_event(&mut state, &press(KeyCode::Char(' ')));
+        assert_eq!(state.learning(), Some(target));
+
+        state.set_effect_param_cc(instrument, 0, 0, Some(0x4A));
+        state.stop_learning();
+        dialog.update(&mut state);
+        let area = Rect::new(0, 0, 100, 30);
+        let mut buf = Buffer::empty(area);
+        dialog.render(&state, area, &mut buf);
+        let screen: String = buf.content().iter().map(|cell| cell.symbol()).collect();
+        assert!(screen.contains(&cc_names(&state)[0x4A]));
+    }
+
+    #[test]
+    fn closing_the_mapping_dialog_stops_learning() {
+        let mut state = AppState::new(Project::empty(), Theme::monochrome()).unwrap();
+        let instrument = state.active_instrument;
+        state.add_effect(instrument, EffectKind::Arp);
+        open_cc_mapping_dialog(&mut state, instrument, 0);
+        let mut dialog = state.take_pending_dialogs().remove(0);
+        let press = |code| Event::Key(KeyEvent::new(code, KeyModifiers::NONE));
+        for code in [KeyCode::Tab, KeyCode::Char(' '), KeyCode::Esc] {
+            dialog.handle_event(&mut state, &press(code));
+        }
+        assert!(dialog.is_closed());
+        assert_eq!(state.learning(), None);
     }
 }

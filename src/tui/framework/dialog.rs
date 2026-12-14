@@ -194,6 +194,8 @@ impl<C: DialogInput> Slot for InputSlot<C> {
 
 type OnSubmit = Box<dyn FnOnce(&mut AppState, DialogResult) -> Result<()>>;
 type OnCancel = Box<dyn FnOnce(&mut AppState)>;
+type SelectionSource = Box<dyn Fn(&AppState) -> usize>;
+type LabelSource = Box<dyn Fn(&AppState) -> Vec<String>>;
 type OnUpdate = Box<dyn FnMut(&mut AppState, &mut DialogFields) -> Result<()>>;
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -1253,6 +1255,8 @@ impl DialogInput for NumberBox {
 /// in `on_update`, where `Press::pressed` tells which button it was.
 pub struct Buttons {
     labels: Vec<String>,
+    /// Takes the place of `labels` when drawing, for buttons whose text depends on the app.
+    label_source: Option<LabelSource>,
     focused: Option<usize>,
     presses: u32,
     last: usize,
@@ -1270,11 +1274,18 @@ impl Buttons {
     pub fn new(labels: Vec<impl Into<String>>) -> Self {
         return Self {
             labels: labels.into_iter().map(|l| l.into()).collect(),
+            label_source: None,
             focused: None,
             presses: 0,
             last: 0,
             keys: Keymap::new("dialog").bind(Key::char(' '), ButtonsAction::Press, "Press"),
         };
+    }
+
+    /// Draws the labels `source` gives instead, as many as the buttons made with `new`.
+    pub fn labels_from(mut self, source: impl Fn(&AppState) -> Vec<String> + 'static) -> Self {
+        self.label_source = Some(Box::new(source));
+        return self;
     }
 }
 
@@ -1315,7 +1326,11 @@ impl MtrakWidget for Buttons {
 
     fn render(&mut self, state: &AppState, area: Rect, buf: &mut Buffer) {
         let mut spans = Vec::new();
-        for (index, label) in self.labels.iter().enumerate() {
+        let labels = match &self.label_source {
+            Some(source) => source(state),
+            None => self.labels.clone(),
+        };
+        for (index, label) in labels.iter().enumerate() {
             if index > 0 {
                 spans.push(Span::raw("  "));
             }
@@ -1466,6 +1481,8 @@ pub struct Select<V = usize> {
     /// Defaults to the list's height.
     page_step: Option<usize>,
     focused: bool,
+    /// Where the selection is read from while the list is closed, so it follows the app.
+    follow: Option<SelectionSource>,
     checks: Option<Vec<bool>>,
     /// What was picked and ticked when the list opened, which Esc goes back to.
     open: Option<(usize, Option<Vec<bool>>)>,
@@ -1503,6 +1520,7 @@ impl Select {
             max_visible: 8,
             page_step: None,
             focused: false,
+            follow: None,
             checks: None,
             open: None,
             area: Rect::default(),
@@ -1524,6 +1542,7 @@ impl Select {
             max_visible: self.max_visible,
             page_step: self.page_step,
             focused: self.focused,
+            follow: None,
             checks: Some(checks),
             open: None,
             area: self.area,
@@ -1543,6 +1562,13 @@ impl<V> Select<V> {
 
     pub fn selected(mut self, index: usize) -> Self {
         self.selected = index.min(self.options.len().saturating_sub(1));
+        return self;
+    }
+
+    /// Has the selection follow `source` while the list is closed, for a value that can change
+    /// without the dialog, like one set by MIDI learn.
+    pub fn follow(mut self, source: impl Fn(&AppState) -> usize + 'static) -> Self {
+        self.follow = Some(Box::new(source));
         return self;
     }
 
@@ -1732,6 +1758,14 @@ impl<V> KeyActions for Select<V> {
 }
 
 impl<V> MtrakWidget for Select<V> {
+    fn update(&mut self, state: &mut AppState) {
+        if let Some(follow) = &self.follow
+            && !self.is_open()
+        {
+            self.selected = follow(state).min(self.options.len().saturating_sub(1));
+        }
+    }
+
     /// A hex digit picks the option at that index.
     fn handle_event(&mut self, state: &mut AppState, event: &Event) -> bool {
         if self.dispatch(state, event) {
