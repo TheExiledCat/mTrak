@@ -24,7 +24,7 @@ use crate::{
     data::{
         commands::CommandKind,
         config::{Config, TITLE},
-        effect::EffectKind,
+        effect::EffectType,
         instrument::Patch,
         metronome::Metronome,
         midi::{
@@ -45,6 +45,7 @@ use crate::{
         handle::{ClockSource, EngineCommand, EngineHandle},
     },
     error::{MTrakError, Result},
+    plugins,
     tui::{
         constants,
         copy_buffers::CopyBuffers,
@@ -265,6 +266,7 @@ impl App {
     fn sync_dialogs(&mut self) {
         self.dialogs.retain(|d| !d.is_closed());
         self.dialogs.extend(self.state.take_pending_dialogs());
+        self.state.errors.extend(plugins::take_reported_errors());
         for error in self.state.errors.drain(..) {
             self.dialogs.push(Dialog::popup(
                 InfoLevel::Warning,
@@ -1322,7 +1324,7 @@ impl AppState {
         self.project_mut().instruments[channel as usize].patch = patch;
         self.engine.set_patch(channel, patch);
     }
-    pub fn add_effect(&mut self, channel: u8, kind: EffectKind) {
+    pub fn add_effect(&mut self, channel: u8, kind: impl Into<EffectType>) {
         let settings = default_settings(kind);
         self.project_mut().instruments[channel as usize]
             .effects
@@ -1390,7 +1392,7 @@ impl AppState {
         else {
             return;
         };
-        if param >= effect_params(settings.kind).len() || settings.param_cc(param) == cc {
+        if param >= effect_params(&settings.kind).len() || settings.param_cc(param) == cc {
             return;
         }
         let cc = cc.map(|cc| cc.min(CC_MAX));
@@ -1756,16 +1758,17 @@ impl TrackCache {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::data::effect::EffectKind;
 
     fn effect_state() -> AppState {
         return AppState::new(Project::empty(), Theme::monochrome()).unwrap();
     }
 
-    fn effect_kinds(state: &AppState) -> Vec<EffectKind> {
+    fn effect_kinds(state: &AppState) -> Vec<EffectType> {
         return state.project().instruments[1]
             .effects
             .iter()
-            .map(|settings| settings.kind)
+            .map(|settings| settings.kind.clone())
             .collect();
     }
 

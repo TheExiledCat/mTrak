@@ -24,6 +24,8 @@ pub enum MTrakError {
     },
     /// A config file, e.g. config.toml or a theme, that can't be read.
     InvalidConfig(String),
+    /// A plugin that can't be loaded or that failed while running.
+    Plugin(String),
     /// A standard folder, e.g. the music folder, that the OS doesn't provide.
     MissingDirectory(&'static str),
     /// A feature that isn't implemented yet.
@@ -47,6 +49,7 @@ impl MTrakError {
             | MTrakError::UnsupportedProjectVersion { .. } => "Project error",
             MTrakError::Midi(_) => "MIDI error",
             MTrakError::InvalidConfig(_) => "Config error",
+            MTrakError::Plugin(_) => "Plugin error",
             MTrakError::Parse(_) => "Invalid input",
             MTrakError::Unsupported(_) => "Not supported",
             MTrakError::PatternPasteLength { .. } => "Paste length",
@@ -76,6 +79,7 @@ impl Display for MTrakError {
                 found, supported
             ),
             MTrakError::InvalidConfig(reason) => write!(f, "Invalid config file {}", reason),
+            MTrakError::Plugin(reason) => write!(f, "{}", reason),
             MTrakError::MissingDirectory(name) => {
                 write!(f, "Could not find the {} folder on this system", name)
             }

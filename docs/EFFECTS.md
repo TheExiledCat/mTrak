@@ -3,7 +3,8 @@
 Each instrument has a chain of live MIDI effects that change its notes on the way out: an
 arpeggiator, chords, an EQ for velocities, an LFO, an envelope, an echo, swing, a randomizer,
 a scale, note to CC and probability. They work on the notes the pattern plays
-and on notes you play live, and they're saved with the project.
+and on notes you play live, and they're saved with the project. More effects can be written as
+Lua plugins, see [PLUGINS.md](PLUGINS.md).
 
 ## Adding effects
 

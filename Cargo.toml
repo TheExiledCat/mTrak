@@ -26,6 +26,7 @@ rmp-serde = "1.3.1"
 rmpv = "1.3.1"
 serde_bytes = "0.11.19"
 strum = { version = "0.28.0", features = ["derive"] }
+mlua = { version = "0.12", features = ["lua54", "vendored", "send"] }
 
 [profile.release]
 opt-level = "z"
