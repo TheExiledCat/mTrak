@@ -5,7 +5,7 @@ use strum::IntoEnumIterator;
 use crate::{
     data::{
         config::TITLE,
-        effect::EffectKind,
+        effect::EffectType,
         instrument::Patch,
         metronome::MetronomeMode,
         midi::{CC_MAX, PITCH_MAX, VELOCITY_MAX, cc_name},
@@ -575,12 +575,13 @@ fn effects_enabled(state: &AppState, instrument: u8) -> Vec<bool> {
 }
 
 fn open_add_effect_dialog(state: &mut AppState, instrument: u8) {
-    let kinds = EffectKind::iter().map(|kind| kind.name()).collect();
+    let effects = EffectType::all();
+    let names = effects.iter().map(EffectType::name).collect();
     let mut dialog = Dialog::new("Add effect");
-    let kind = dialog.add_field(Select::new(kinds).label("Effect"));
+    let kind = dialog.add_field(Select::new(names).label("Effect"));
     let dialog = dialog.focus_first().on_submit(move |state, result| {
-        if let Some(kind) = EffectKind::iter().nth(*result.get(kind)) {
-            state.add_effect(instrument, kind);
+        if let Some(effect) = effects.get(*result.get(kind)) {
+            state.add_effect(instrument, effect);
         }
         return Ok(());
     });
@@ -597,7 +598,7 @@ fn open_effect_dialog(state: &mut AppState, instrument: u8, effect: usize) {
     else {
         return;
     };
-    let params = effect_params(settings.kind);
+    let params = effect_params(&settings.kind);
     let values: Vec<u8> = params
         .iter()
         .enumerate()
@@ -636,7 +637,7 @@ fn open_cc_mapping_dialog(state: &mut AppState, instrument: u8, effect: usize) {
     else {
         return;
     };
-    let params = effect_params(settings.kind);
+    let params = effect_params(&settings.kind);
     let title = format!("{} {:X} CC mapping", settings.kind.name(), effect);
     let mut dialog = Dialog::new(title);
     let fields: Vec<Field<usize>> = params
@@ -898,7 +899,7 @@ mod tests {
 
     use super::*;
     use crate::{
-        data::project::Project,
+        data::{effect::EffectKind, project::Project},
         tui::{
             framework::{
                 dialog::{DialogComponent, DialogInput},

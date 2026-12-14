@@ -14,7 +14,7 @@ use num::FromPrimitive;
 
 use crate::{
     data::{
-        effect::{EffectKind, EffectSettings},
+        effect::{EffectKind, EffectSettings, EffectType},
         midi::{CC_MAX, PITCH_MAX, PULSES_PER_QUARTER},
         note::{NotePitch, SEMITONES_PER_OCTAVE},
     },
@@ -27,13 +27,25 @@ use crate::{
         },
         notes::{MIDI_CHANNEL_COUNT, PITCH_COUNT},
     },
+    plugins::{self, LuaEffect, MissingEffect},
     tui::framework::core_extensions::Boxed,
 };
 
-/// A new effect of `settings`' kind, with its saved values. Values the effect doesn't take
+/// A new effect of `settings`' type, with its saved values. Values the effect doesn't take
 /// are clamped, and parameters without a saved value keep their default.
 pub fn create_effect(settings: &EffectSettings) -> Box<dyn MidiEffect> {
-    let mut effect: Box<dyn MidiEffect> = match settings.kind {
+    let mut effect = match &settings.kind {
+        EffectType::Builtin(kind) => create_builtin(*kind),
+        EffectType::Plugin(id) => create_plugin_effect(id),
+    };
+    for (index, (param, value)) in effect.params().iter().zip(&settings.values).enumerate() {
+        effect.set_param(index, param.kind.clamp(*value));
+    }
+    return effect;
+}
+
+fn create_builtin(kind: EffectKind) -> Box<dyn MidiEffect> {
+    return match kind {
         EffectKind::Eq => EqEffect::new().boxed(),
         EffectKind::Arp => ArpeggiatorEffect::new().boxed(),
         EffectKind::Harmonize => Harmonizer::new().boxed(),
@@ -46,29 +58,47 @@ pub fn create_effect(settings: &EffectSettings) -> Box<dyn MidiEffect> {
         EffectKind::NoteToCc => NoteToCcEffect::new().boxed(),
         EffectKind::Probability => ProbabilityEffect::new().boxed(),
     };
-    for (index, (param, value)) in effect.params().iter().zip(&settings.values).enumerate() {
-        effect.set_param(index, param.kind.clamp(*value));
-    }
-    return effect;
 }
 
-pub fn effect_params(kind: EffectKind) -> &'static [Param] {
-    return create_effect(&EffectSettings::new(kind, Vec::new())).params();
+/// A plugin that isn't installed, or won't start, lets everything through.
+fn create_plugin_effect(id: &str) -> Box<dyn MidiEffect> {
+    let Some(plugin) = plugins::registry().effect(id) else {
+        return MissingEffect.boxed();
+    };
+    return match LuaEffect::new(plugin) {
+        Ok(effect) => effect.boxed(),
+        Err(error) => {
+            plugins::report_error(error);
+            MissingEffect.boxed()
+        }
+    };
 }
 
-pub fn default_settings(kind: EffectKind) -> EffectSettings {
-    let values = effect_params(kind)
+/// An effect's parameters: fixed for a built-in effect, and whatever the script says for a
+/// plugin. A plugin that isn't installed has none.
+pub fn effect_params(effect: impl Into<EffectType>) -> &'static [Param] {
+    return match effect.into() {
+        EffectType::Builtin(kind) => create_builtin(kind).params(),
+        EffectType::Plugin(id) => plugins::registry()
+            .effect(&id)
+            .map_or(&[], |plugin| plugin.params),
+    };
+}
+
+pub fn default_settings(effect: impl Into<EffectType>) -> EffectSettings {
+    let effect = effect.into();
+    let values = effect_params(&effect)
         .iter()
         .map(|param| param.default)
         .collect();
-    return EffectSettings::new(kind, values);
+    return EffectSettings::new(effect, values);
 }
 
 /// Stores a parameter's value in saved settings, clamped to what the parameter takes, and
 /// returns it. Settings saved before the effect had this parameter get the defaults of the
 /// ones they miss. `None` if the effect has no such parameter.
 pub fn set_saved_param(settings: &mut EffectSettings, param: usize, value: u8) -> Option<u8> {
-    let params = effect_params(settings.kind);
+    let params = effect_params(&settings.kind);
     let value = params.get(param)?.kind.clamp(value);
     if settings.values.len() <= param {
         let missing = params[settings.values.len()..=param].iter();

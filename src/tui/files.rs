@@ -15,6 +15,7 @@ const CONFIG_FILE_NAME: &str = "config.toml";
 pub const KEYBINDS_FILE_NAME: &str = "keybinds.toml";
 const LEADERBOARD_FILE_NAME: &str = "leaderboard.toml";
 const THEMES_FOLDER_NAME: &str = "themes";
+const PLUGINS_FOLDER_NAME: &str = "plugins";
 /// Where the custom theme was kept before themes got their own folder.
 const OLD_THEME_FILE_NAME: &str = "theme.toml";
 const THEME_EXTENSION: &str = "toml";
@@ -49,6 +50,12 @@ const EXAMPLE_THEMES: [(&str, &str); 8] = [
     ),
 ];
 
+/// The plugin written to a new plugins folder, as an example to start from.
+const EXAMPLE_PLUGIN: (&str, &str) = (
+    "velocity_set.lua",
+    include_str!("../../example_plugins/velocity_set.lua"),
+);
+
 /// Creates mTrak's folders, and the config files with their defaults when they don't exist yet.
 pub fn initialize() -> Result<()> {
     let config = get_config_directory_root().ok_or(MTrakError::MissingDirectory("config"))?;
@@ -59,6 +66,7 @@ pub fn initialize() -> Result<()> {
         create_if_missing(&get_named_theme_path(name)?, || text.to_owned())?;
     }
     move_old_theme_file()?;
+    create_plugins_folder()?;
     let projects = get_projects_directory_root().ok_or(MTrakError::MissingDirectory("music"))?;
     fs::create_dir_all(projects)?;
     return Ok(());
@@ -84,10 +92,26 @@ pub fn get_leaderboard_file_path() -> Result<PathBuf> {
 pub fn get_themes_directory() -> Result<PathBuf> {
     return config_file(THEMES_FOLDER_NAME);
 }
+pub fn get_plugins_directory() -> Result<PathBuf> {
+    return config_file(PLUGINS_FOLDER_NAME);
+}
 pub fn get_named_theme_path(name: &str) -> Result<PathBuf> {
     return Ok(get_themes_directory()?
         .join(name)
         .with_extension(THEME_EXTENSION));
+}
+
+/// Makes the plugins folder, with the example plugin in it if the folder is new, so deleting
+/// the example sticks.
+fn create_plugins_folder() -> Result<()> {
+    let folder = get_plugins_directory()?;
+    if folder.exists() {
+        return Ok(());
+    }
+    fs::create_dir_all(&folder)?;
+    let (name, text) = EXAMPLE_PLUGIN;
+    fs::write(folder.join(name), text)?;
+    return Ok(());
 }
 
 /// The names of the themes in the themes folder, sorted, skipping files whose name can't be

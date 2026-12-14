@@ -7,6 +7,7 @@ use data::{
     project::Project,
 };
 use error::{MTrakError, Result};
+use plugins::PluginRegistry;
 use ratatui::{
     DefaultTerminal,
     crossterm::{
@@ -21,6 +22,7 @@ mod cli;
 mod data;
 mod engine;
 mod error;
+mod plugins;
 mod tui;
 mod updater;
 mod util;
@@ -35,6 +37,16 @@ fn main() -> ExitCode {
             false
         }
     };
+    if initialized {
+        let loaded = files::get_plugins_directory().map(|folder| PluginRegistry::load(&folder));
+        match loaded {
+            Ok((registry, errors)) => {
+                plugins::install(registry);
+                startup_errors.extend(errors);
+            }
+            Err(e) => startup_errors.push(e),
+        }
+    }
     // without a config folder there's nothing to load, and its error is already reported
     let mut config = if initialized {
         files::get_config_file_path()

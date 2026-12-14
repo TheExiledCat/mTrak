@@ -1,8 +1,9 @@
 # Using mTrak
 
 How to get going, play and record, and where mTrak keeps its files. The pattern commands,
-the instrument effects and the settings each have a guide of their own: [COMMANDS.md](COMMANDS.md),
-[EFFECTS.md](EFFECTS.md) and [CONFIG.md](CONFIG.md).
+the instrument effects, the settings and plugins each have a guide of their own:
+[COMMANDS.md](COMMANDS.md), [EFFECTS.md](EFFECTS.md), [CONFIG.md](CONFIG.md) and
+[PLUGINS.md](PLUGINS.md).
 
 ## Starting
 
@@ -77,7 +78,8 @@ Leave one at `Off` to not send it.
 Each instrument can have a chain of live MIDI effects. Press `Ctrl+R` for the active
 instrument's dialog and choose `Effects` to add them. Each effect's `CC mapping` lets pattern
 commands change its settings while the song plays. The guide is
-[EFFECTS.md](EFFECTS.md), which is also included in every release zip.
+[EFFECTS.md](EFFECTS.md), which is also included in every release zip. You can write your own
+effects in Lua, see [PLUGINS.md](PLUGINS.md).
 
 ## Exporting to MIDI
 
