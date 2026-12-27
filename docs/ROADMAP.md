@@ -14,6 +14,9 @@ Planned features, in no particular order:
     - [X] separate ports for notes and clock
     - [X] learn the CC an effect setting follows
     - [ ] Change sequence/pattern using Program Select In
+- [ ] **Sequence operations**
+    - [ ] Joining blocks (either arbitrarily ordered or from the sequence list)
+    - [ ] Remapping block numbers in the sequence.     
 - [X] **MIDI clock out**: send clock and start/stop to sync external sequencers, drum machines and arpeggiators
 - [ ] **Multiple output ports**: map instruments to different MIDI devices, not just channels on one port
 - [X] **Program change and bank select per instrument**, so loading a project restores the right patches
