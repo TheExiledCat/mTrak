@@ -145,5 +145,4 @@ A project saves which plugin an effect is by the script's path in the plugins fo
 `drums/octaver.lua`, along with the effect's settings. Moving or renaming a script makes
 projects that use it lose it. A project that uses a plugin you don't have still opens: the
 effect is listed as `Missing: path`, lets everything through, and keeps its settings, so it
-works again once the script is back in place. Projects that use plugins can't be opened by
-versions of mTrak before plugins existed.
+works again once the script is back in place.

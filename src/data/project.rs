@@ -324,7 +324,7 @@ mod tests {
 
     use super::*;
     use crate::data::{
-        effect::{BuiltinEffect, EffectSettings},
+        effect::{BuiltinEffect, EffectKind, EffectSettings},
         instrument::Patch,
         metronome::MetronomeMode,
         note::{Note, NoteKind, NotePitch},
@@ -391,6 +391,10 @@ mod tests {
         bass.effects[0].enabled = false;
         bass.effects[0].param_ccs = vec![None, Some(0x4A)];
         bass.patch = test_patch();
+        project.instruments[4].effects = vec![EffectSettings::new(
+            EffectKind::Plugin("drums/test.lua".into()),
+            vec![1, 2],
+        )];
 
         let first = project
             .patterns
