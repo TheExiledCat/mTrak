@@ -1281,12 +1281,12 @@ impl TimeLineView {
             let title = if name.is_empty() {
                 format!("Track {number:02}")
             } else {
-                format!("{number:02} {name}")
+                // cut the name, not the number
+                let room = track_layout[0].width.saturating_sub(3) as usize;
+                let name: String = name.chars().take(room).collect();
+                format!("{name} {number:02}")
             };
-            let width = track_layout[0].width as usize;
-            Line::raw(title.chars().take(width).collect::<String>())
-                .centered()
-                .render(track_layout[0], buf);
+            Line::raw(title).centered().render(track_layout[0], buf);
         }
 
         let row_count = state.active_pattern().row_count();
@@ -1922,7 +1922,7 @@ mod tests {
         state.set_track_name(1, "  Kick drum and more  ");
         let header = screen(&state, &mut view).join("\n");
         assert!(header.contains("Track 01"));
-        assert!(header.contains("02 Kick drum"));
+        assert!(header.contains("Kick drum 02"));
         assert!(!header.contains("Track 02"));
         state.set_track_name(1, "");
         assert!(screen(&state, &mut view).join("\n").contains("Track 02"));
