@@ -18,7 +18,7 @@ use crate::{
         app::{AppState, LearnTarget},
         framework::dialog::{
             Buttons, Checkbox, Dialog, DialogFields, DialogResult, Field, InfoLevel, Label,
-            Learnable, Link, List, ListEvent, NumberBox, Select, TextPrompt,
+            LearnSelect, Link, List, ListEvent, NumberBox, Select, TextPrompt,
         },
         glyphs,
     },
@@ -640,7 +640,7 @@ fn open_cc_mapping_dialog(state: &mut AppState, instrument: u8, effect: usize) {
     let params = effect_params(&settings.kind);
     let title = format!("{} {:X} CC mapping", settings.kind.name(), effect);
     let mut dialog = Dialog::new(title);
-    let learn_target = move |param| LearnTarget {
+    let target_of = move |param| LearnTarget {
         instrument,
         effect,
         param,
@@ -649,14 +649,14 @@ fn open_cc_mapping_dialog(state: &mut AppState, instrument: u8, effect: usize) {
         .iter()
         .enumerate()
         .map(|(index, param)| {
-            let target = learn_target(index);
+            let target = target_of(index);
             let selected = settings.param_cc(index).map_or(0, |cc| cc as usize + 1);
             let select = Select::new(cc_options(state))
                 .label(param.name)
                 .selected(selected)
                 .typed_from(1)
-                .follow(move |state| mapped_option(state, target));
-            return dialog.add_field(Learnable::new(select, move |state| {
+                .follow(move |state| cc_option(state, target));
+            return dialog.add_field(LearnSelect::new(select, move |state| {
                 state.learning() == Some(target)
             }));
         })
@@ -668,11 +668,11 @@ fn open_cc_mapping_dialog(state: &mut AppState, instrument: u8, effect: usize) {
             let Some(index) = fields.iter().position(|field| dialog.changed(*field)) else {
                 return Ok(());
             };
-            let target = learn_target(index);
+            let target = target_of(index);
             let (selected, _) = *dialog.get(fields[index]);
             let listening = state.learning() == Some(target);
             // an unchanged selection means it was the learn key
-            if selected == mapped_option(state, target) {
+            if selected == cc_option(state, target) {
                 match listening {
                     true => state.stop_learning(),
                     false => state.start_learning(target),
@@ -693,7 +693,7 @@ fn open_cc_mapping_dialog(state: &mut AppState, instrument: u8, effect: usize) {
     state.open_dialog(dialog);
 }
 
-fn mapped_option(state: &AppState, target: LearnTarget) -> usize {
+fn cc_option(state: &AppState, target: LearnTarget) -> usize {
     return state.project().instruments[target.instrument as usize]
         .effects
         .get(target.effect)
@@ -1278,7 +1278,7 @@ mod tests {
     }
 
     #[test]
-    fn the_learn_key_maps_the_focused_parameter_and_the_dialog_shows_it() {
+    fn the_learn_key_maps_the_focused_parameter() {
         let mut state = AppState::new(Project::empty(), Theme::monochrome()).unwrap();
         let instrument = state.active_instrument;
         state.add_effect(instrument, BuiltinEffect::Arp);
@@ -1295,7 +1295,9 @@ mod tests {
 
         dialog.handle_event(&mut state, &press(KeyCode::Char('l')));
         assert_eq!(state.learning(), None);
-        dialog.handle_event(&mut state, &press(KeyCode::Char('l')));
+        // shift+L works as well
+        let shifted = Event::Key(KeyEvent::new(KeyCode::Char('L'), KeyModifiers::SHIFT));
+        dialog.handle_event(&mut state, &shifted);
         assert_eq!(state.learning(), Some(target));
 
         state.set_effect_param_cc(instrument, 0, 0, Some(0x4A));
@@ -1306,6 +1308,7 @@ mod tests {
         dialog.render(&state, area, &mut buf);
         let screen: String = buf.content().iter().map(|cell| cell.symbol()).collect();
         assert!(screen.contains(&cc_names(&state)[0x4A]));
+        assert!(screen.contains("L  Learn"));
     }
 
     #[test]

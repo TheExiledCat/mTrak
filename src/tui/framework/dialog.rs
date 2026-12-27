@@ -195,7 +195,6 @@ impl<C: DialogInput> Slot for InputSlot<C> {
 type OnSubmit = Box<dyn FnOnce(&mut AppState, DialogResult) -> Result<()>>;
 type OnCancel = Box<dyn FnOnce(&mut AppState)>;
 type SelectionSource = Box<dyn Fn(&AppState) -> usize>;
-type ListeningSource = Box<dyn Fn(&AppState) -> bool>;
 type OnUpdate = Box<dyn FnMut(&mut AppState, &mut DialogFields) -> Result<()>>;
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -383,7 +382,7 @@ impl Dialog {
         let checkbox = Checkbox::new("");
         let buttons = Buttons::new(Vec::<String>::new());
         let number = NumberBox::new("", 2).steps();
-        let learnable = Learnable::new(Select::new(Vec::<String>::new()), |_| false);
+        let learn_select = LearnSelect::new(Select::new(Vec::<String>::new()), |_| false);
         sections.push(
             dialog
                 .help_section("Dialogs")
@@ -399,7 +398,7 @@ impl Dialog {
                 .entries(buttons.keys.help_entries(Buttons::describe))
                 .entries(number.keys.help_entries(NumberBox::describe))
                 .entries(List::help_entries())
-                .entries(learnable.keys.help_entries(Learnable::describe))
+                .entries(learn_select.keys.help_entries(LearnSelect::describe))
                 .entry(
                     "0-9 / A-F",
                     "Pick the dropdown option at that number, from 0",
@@ -790,55 +789,58 @@ impl<T: DialogInput> DialogInput for Indented<T> {
     }
 }
 
-/// A dropdown that can also be set from a MIDI controller. Its value counts the presses of the
-/// learn key along with the selection, so `on_update` hears about both.
-pub struct Learnable {
+/// A dropdown with a key for MIDI learn. The presses are part of its value, so `on_update` runs
+/// for them too.
+pub struct LearnSelect {
     select: Select,
-    listening: ListeningSource,
+    listening: Box<dyn Fn(&AppState) -> bool>,
     presses: u32,
-    keys: Keymap<LearnableAction>,
+    keys: Keymap<LearnAction>,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub enum LearnableAction {
+pub enum LearnAction {
     Learn,
 }
 
-impl Action for LearnableAction {}
+impl Action for LearnAction {}
 
-impl Learnable {
+impl LearnSelect {
     pub fn new(select: Select, listening: impl Fn(&AppState) -> bool + 'static) -> Self {
         return Self {
             select,
             listening: Box::new(listening),
             presses: 0,
-            keys: Keymap::new("dialog").bind(Key::char('l'), LearnableAction::Learn, "Learn"),
+            // shift too, since the hint shows a capital
+            keys: Keymap::new("dialog")
+                .bind(Key::char('l'), LearnAction::Learn, "Learn")
+                .bind(Key::char('L'), LearnAction::Learn, "Learn"),
         };
     }
 }
 
-impl KeyActions for Learnable {
-    type Action = LearnableAction;
+impl KeyActions for LearnSelect {
+    type Action = LearnAction;
 
-    fn keymap(&self) -> &Keymap<LearnableAction> {
+    fn keymap(&self) -> &Keymap<LearnAction> {
         return &self.keys;
     }
 
-    fn perform(&mut self, action: LearnableAction, _state: &mut AppState) -> Result<()> {
+    fn perform(&mut self, action: LearnAction, _state: &mut AppState) -> Result<()> {
         match action {
-            LearnableAction::Learn => self.presses += 1,
+            LearnAction::Learn => self.presses += 1,
         }
         return Ok(());
     }
 
-    fn describe(action: LearnableAction) -> &'static str {
+    fn describe(action: LearnAction) -> &'static str {
         return match action {
-            LearnableAction::Learn => "Map a CC mapping dropdown to the next CC from MIDI input",
+            LearnAction::Learn => "Map a CC mapping dropdown to the next CC from MIDI input",
         };
     }
 }
 
-impl MtrakWidget for Learnable {
+impl MtrakWidget for LearnSelect {
     fn update(&mut self, state: &mut AppState) {
         self.select.update(state);
     }
@@ -851,8 +853,13 @@ impl MtrakWidget for Learnable {
     }
 
     fn key_hints(&self, state: &AppState, hints: &mut Vec<KeyHint>) {
-        if !self.select.is_open() {
-            self.keys.hints(hints);
+        if !self.select.is_open()
+            && let Some(mut hint) = self.keys.hint_for(LearnAction::Learn)
+        {
+            if hint.key == "l" {
+                hint.key = "L".to_owned();
+            }
+            hints.push(hint);
         }
         self.select.key_hints(state, hints);
     }
@@ -872,7 +879,7 @@ impl MtrakWidget for Learnable {
     }
 }
 
-impl DialogComponent for Learnable {
+impl DialogComponent for LearnSelect {
     fn focusable(&self) -> bool {
         return self.select.focusable();
     }
@@ -890,7 +897,7 @@ impl DialogComponent for Learnable {
     }
 }
 
-impl DialogInput for Learnable {
+impl DialogInput for LearnSelect {
     type Value = (usize, u32);
 
     fn value(&self) -> (usize, u32) {
