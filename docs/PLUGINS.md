@@ -72,7 +72,7 @@ when it loads the script. Every setting has a `name` and a `kind`; the rest depe
 
 Every kind also takes a `default` (the lowest value for a number, 0 for the others) and a
 `label` that says what a number stands for next to it: `"percent"`, `"scale"`, `"ticks"` or
-`"semitones"`, as in the built-in effects. An effect can have 32 settings at most.
+`"semitones"`, as in the built-in effects. An effect can have 16 settings at most.
 
 Like the settings of the built-in effects, they can follow a CC so pattern commands change
 them, see [EFFECTS.md](EFFECTS.md#modulation).

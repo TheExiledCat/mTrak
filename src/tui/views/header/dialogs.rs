@@ -5,7 +5,7 @@ use strum::IntoEnumIterator;
 use crate::{
     data::{
         config::TITLE,
-        effect::EffectType,
+        effect::EffectKind,
         instrument::Patch,
         metronome::MetronomeMode,
         midi::{CC_MAX, PITCH_MAX, VELOCITY_MAX, cc_name},
@@ -575,8 +575,8 @@ fn effects_enabled(state: &AppState, instrument: u8) -> Vec<bool> {
 }
 
 fn open_add_effect_dialog(state: &mut AppState, instrument: u8) {
-    let effects = EffectType::all();
-    let names = effects.iter().map(EffectType::name).collect();
+    let effects = EffectKind::all();
+    let names = effects.iter().map(EffectKind::name).collect();
     let mut dialog = Dialog::new("Add effect");
     let kind = dialog.add_field(Select::new(names).label("Effect"));
     let dialog = dialog.focus_first().on_submit(move |state, result| {
@@ -899,7 +899,7 @@ mod tests {
 
     use super::*;
     use crate::{
-        data::{effect::EffectKind, project::Project},
+        data::{effect::BuiltinEffect, project::Project},
         tui::{
             framework::{
                 dialog::{DialogComponent, DialogInput},
@@ -973,7 +973,7 @@ mod tests {
     #[test]
     fn every_effect_param_has_a_field_that_reads_back_its_default() {
         let state = AppState::new(Project::empty(), Theme::monochrome()).unwrap();
-        for kind in EffectKind::iter() {
+        for kind in BuiltinEffect::iter() {
             for param in effect_params(kind) {
                 let mut dialog = Dialog::new("");
                 let field = param_input(&state, param, param.default).add_to(&mut dialog);
@@ -1022,7 +1022,7 @@ mod tests {
     #[test]
     fn labelled_params_follow_the_hex_and_range_settings() {
         let state = AppState::new(Project::empty(), Theme::monochrome()).unwrap();
-        let feedback = effect_params(EffectKind::Echo)[1];
+        let feedback = effect_params(BuiltinEffect::Echo)[1];
         let mut field = param_input(&state, &feedback, 0x80);
         let all = [
             (true, true, "80", "(00-FF)"),
@@ -1039,7 +1039,7 @@ mod tests {
                 "{line:?}"
             );
         }
-        let step = effect_params(EffectKind::Arp)[0];
+        let step = effect_params(BuiltinEffect::Arp)[0];
         let mut field = param_input(&state, &step, -12i8 as u8);
         for (hex, ranges, value) in [(true, true, "-0C"), (false, false, "-012")] {
             let line = rendered(&mut field, hex, ranges);
@@ -1060,7 +1060,7 @@ mod tests {
             vec![0x7F]
         );
         let state = AppState::new(Project::empty(), Theme::monochrome()).unwrap();
-        let mut field = param_input(&state, &effect_params(EffectKind::Lfo)[5], 74);
+        let mut field = param_input(&state, &effect_params(BuiltinEffect::Lfo)[5], 74);
         assert!(rendered(&mut field, true, true).contains("4A Cutoff"));
     }
 
@@ -1068,7 +1068,7 @@ mod tests {
     fn cc_mapping_sets_and_clears_a_params_cc() {
         let mut state = AppState::new(Project::empty(), Theme::monochrome()).unwrap();
         let instrument = state.active_instrument;
-        state.add_effect(instrument, EffectKind::Echo);
+        state.add_effect(instrument, BuiltinEffect::Echo);
         open_cc_mapping_dialog(&mut state, instrument, 0);
         let mut dialog = state.take_pending_dialogs().remove(0);
         let press = |code| Event::Key(KeyEvent::new(code, KeyModifiers::NONE));
@@ -1222,7 +1222,7 @@ mod tests {
         }
         let instrument = state.active_instrument;
         open_effects_dialog(&mut state);
-        state.add_effect(instrument, EffectKind::Arp);
+        state.add_effect(instrument, BuiltinEffect::Arp);
         open_effect_dialog(&mut state, instrument, 0);
         open_cc_mapping_dialog(&mut state, instrument, 0);
         let press = |code| Event::Key(KeyEvent::new(code, KeyModifiers::NONE));

@@ -7,8 +7,6 @@ use crate::{
     plugins::{message, params, plugin_error, report_error, sandbox::Sandbox},
 };
 
-/// A MIDI effect a script defines: its `plugin` table has the `name`, the `params` function lists
-/// the settings and `process(message, params, timing)` handles each message.
 pub struct EffectPlugin {
     /// The script's path in the plugins folder, with `/` between folders. Projects save this.
     pub id: String,
@@ -17,7 +15,6 @@ pub struct EffectPlugin {
     source: String,
 }
 impl EffectPlugin {
-    /// Reads the plugin from `info`, the `plugin` table of a script that has been run in `sandbox`.
     pub fn from_script(
         sandbox: &Sandbox,
         info: &Table,
@@ -49,7 +46,6 @@ fn file_stem(id: &str) -> &str {
     return file.strip_suffix(".lua").unwrap_or(file);
 }
 
-/// An effect made from a plugin, with a Lua state of its own.
 pub struct LuaEffect {
     plugin: &'static EffectPlugin,
     sandbox: Sandbox,
@@ -86,7 +82,6 @@ impl LuaEffect {
         return self.failed;
     }
 
-    /// Puts a setting's value in the table the script reads.
     fn sync_param(&self, index: usize) -> mlua::Result<()> {
         let param = &self.plugin.params[index];
         let value = self.values[index];
@@ -98,7 +93,6 @@ impl LuaEffect {
         };
     }
 
-    /// Runs one message through the script, which can return any number of messages.
     fn run_script(&self, message: Table, timing: Option<Timing>) -> mlua::Result<Vec<Message>> {
         let timing = timing
             .map(|timing| -> mlua::Result<Table> {
@@ -126,7 +120,6 @@ impl LuaEffect {
         };
     }
 
-    /// Reports the error and turns the effect into a pass-through.
     fn fail(&mut self, error: mlua::Error) {
         self.failed = true;
         let reason = error.to_string();
@@ -180,8 +173,8 @@ impl MidiEffect for LuaEffect {
     }
 }
 
-/// Stands in for a plugin that a project uses but isn't installed: it lets everything through
-/// and has no parameters, so the project keeps its settings for when the plugin is back.
+/// Stands in for a plugin that isn't installed, so the project keeps its settings for when
+/// it's back.
 pub struct MissingEffect;
 impl MidiEffect for MissingEffect {
     fn params(&self) -> &'static [Param] {

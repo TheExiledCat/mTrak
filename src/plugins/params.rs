@@ -6,7 +6,7 @@ use crate::{
 };
 
 /// The most parameters a plugin can have, so they fit the dialog.
-const MAX_PARAMS: usize = 32;
+const MAX_PARAMS: usize = 16;
 const MAX_CHOICES: usize = 256;
 
 /// The parameters a script's `params` function lists, none if it has no such function. Each is a
@@ -116,7 +116,6 @@ fn parse_label(entry: &Table) -> Result<ValueLabel, String> {
     });
 }
 
-/// `min` and `max` of a number, within `lowest` and `highest`.
 fn range(entry: &Table, lowest: i64, highest: i64) -> Result<(i64, i64), String> {
     let min = optional::<i64>(entry, "min")?.unwrap_or(lowest);
     let max = optional::<i64>(entry, "max")?.unwrap_or(highest);

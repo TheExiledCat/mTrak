@@ -25,7 +25,7 @@ Read these before touching the doc:
   loading accepts), and `PatternStore`.
 - `src/data/note.rs`: the `CELL_*` constants, `write_cell` and `read_cell` for the cell bytes,
   and `NotePitch::MIN` / `MAX`.
-- `src/data/instrument.rs`, and `src/data/effect.rs` for the saved effects (`EffectKind`,
+- `src/data/instrument.rs`, and `src/data/effect.rs` for the saved effects (`EffectKind`, `BuiltinEffect`,
   `EffectSettings`). Each effect's parameters, defaults and value ranges are in its file in
   `src/engine/effects/` (e.g. `PARAMS` in `eq.rs`).
 - `src/data/commands.rs` for the command letters and `CommandKind::letter`.

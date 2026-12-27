@@ -324,7 +324,7 @@ mod tests {
 
     use super::*;
     use crate::data::{
-        effect::{EffectKind, EffectSettings},
+        effect::{BuiltinEffect, EffectSettings},
         instrument::Patch,
         metronome::MetronomeMode,
         note::{Note, NoteKind, NotePitch},
@@ -385,7 +385,7 @@ mod tests {
         bass.default_cc = 74;
         bass.transpose = 12;
         bass.effects = vec![EffectSettings::new(
-            EffectKind::Eq,
+            BuiltinEffect::Eq,
             vec![30, 90, 0xC0, 0x00, 0x40, 24, 100, 16],
         )];
         bass.effects[0].enabled = false;
@@ -619,7 +619,7 @@ mod tests {
             Note::new(NoteKind::Empty, Some(4), None, "S10".parse().unwrap()),
         );
         project.sequence[0].repeats = 2;
-        project.instruments[2].effects = vec![EffectSettings::new(EffectKind::Arp, vec![])];
+        project.instruments[2].effects = vec![EffectSettings::new(BuiltinEffect::Arp, vec![])];
         let stats = project.stats();
         assert_eq!((stats.notes, stats.note_offs, stats.commands), (1, 1, 1));
         assert_eq!((stats.instruments_used, stats.effects), (2, 1));

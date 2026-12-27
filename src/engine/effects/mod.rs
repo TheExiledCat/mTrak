@@ -14,7 +14,7 @@ use num::FromPrimitive;
 
 use crate::{
     data::{
-        effect::{EffectKind, EffectSettings, EffectType},
+        effect::{BuiltinEffect, EffectKind, EffectSettings},
         midi::{CC_MAX, PITCH_MAX, PULSES_PER_QUARTER},
         note::{NotePitch, SEMITONES_PER_OCTAVE},
     },
@@ -31,12 +31,12 @@ use crate::{
     tui::framework::core_extensions::Boxed,
 };
 
-/// A new effect of `settings`' type, with its saved values. Values the effect doesn't take
+/// A new effect of `settings`' kind, with its saved values. Values the effect doesn't take
 /// are clamped, and parameters without a saved value keep their default.
 pub fn create_effect(settings: &EffectSettings) -> Box<dyn MidiEffect> {
     let mut effect = match &settings.kind {
-        EffectType::Builtin(kind) => create_builtin(*kind),
-        EffectType::Plugin(id) => create_plugin_effect(id),
+        EffectKind::Builtin(kind) => create_builtin(*kind),
+        EffectKind::Plugin(id) => create_plugin_effect(id),
     };
     for (index, (param, value)) in effect.params().iter().zip(&settings.values).enumerate() {
         effect.set_param(index, param.kind.clamp(*value));
@@ -44,19 +44,19 @@ pub fn create_effect(settings: &EffectSettings) -> Box<dyn MidiEffect> {
     return effect;
 }
 
-fn create_builtin(kind: EffectKind) -> Box<dyn MidiEffect> {
+fn create_builtin(kind: BuiltinEffect) -> Box<dyn MidiEffect> {
     return match kind {
-        EffectKind::Eq => EqEffect::new().boxed(),
-        EffectKind::Arp => ArpeggiatorEffect::new().boxed(),
-        EffectKind::Harmonize => Harmonizer::new().boxed(),
-        EffectKind::Lfo => LfoEffect::new().boxed(),
-        EffectKind::Echo => EchoEffect::new().boxed(),
-        EffectKind::Envelope => EnvelopeEffect::new().boxed(),
-        EffectKind::Swing => SwingEffect::new().boxed(),
-        EffectKind::Randomize => RandomizerEffect::new().boxed(),
-        EffectKind::Scale => ScaleEffect::new().boxed(),
-        EffectKind::NoteToCc => NoteToCcEffect::new().boxed(),
-        EffectKind::Probability => ProbabilityEffect::new().boxed(),
+        BuiltinEffect::Eq => EqEffect::new().boxed(),
+        BuiltinEffect::Arp => ArpeggiatorEffect::new().boxed(),
+        BuiltinEffect::Harmonize => Harmonizer::new().boxed(),
+        BuiltinEffect::Lfo => LfoEffect::new().boxed(),
+        BuiltinEffect::Echo => EchoEffect::new().boxed(),
+        BuiltinEffect::Envelope => EnvelopeEffect::new().boxed(),
+        BuiltinEffect::Swing => SwingEffect::new().boxed(),
+        BuiltinEffect::Randomize => RandomizerEffect::new().boxed(),
+        BuiltinEffect::Scale => ScaleEffect::new().boxed(),
+        BuiltinEffect::NoteToCc => NoteToCcEffect::new().boxed(),
+        BuiltinEffect::Probability => ProbabilityEffect::new().boxed(),
     };
 }
 
@@ -74,18 +74,17 @@ fn create_plugin_effect(id: &str) -> Box<dyn MidiEffect> {
     };
 }
 
-/// An effect's parameters: fixed for a built-in effect, and whatever the script says for a
-/// plugin. A plugin that isn't installed has none.
-pub fn effect_params(effect: impl Into<EffectType>) -> &'static [Param] {
+/// A plugin that isn't installed has no parameters.
+pub fn effect_params(effect: impl Into<EffectKind>) -> &'static [Param] {
     return match effect.into() {
-        EffectType::Builtin(kind) => create_builtin(kind).params(),
-        EffectType::Plugin(id) => plugins::registry()
+        EffectKind::Builtin(kind) => create_builtin(kind).params(),
+        EffectKind::Plugin(id) => plugins::registry()
             .effect(&id)
             .map_or(&[], |plugin| plugin.params),
     };
 }
 
-pub fn default_settings(effect: impl Into<EffectType>) -> EffectSettings {
+pub fn default_settings(effect: impl Into<EffectKind>) -> EffectSettings {
     let effect = effect.into();
     let values = effect_params(&effect)
         .iter()
@@ -759,7 +758,7 @@ mod tests {
     #[test]
     fn chain_sets_clamped_params_and_ignores_bad_indices() {
         let mut chain = MidiEffectChain::new();
-        chain.push(create_effect(&default_settings(EffectKind::Eq)));
+        chain.push(create_effect(&default_settings(BuiltinEffect::Eq)));
         chain.set_param(0, LOW_FREQUENCY, 0xFF);
         assert_eq!(chain.get(0).unwrap().param(LOW_FREQUENCY), PITCH_MAX);
         chain.set_param(0, 99, 1);
@@ -769,7 +768,7 @@ mod tests {
 
     #[test]
     fn every_effect_starts_at_its_defaults_and_keeps_what_is_set() {
-        for kind in EffectKind::iter() {
+        for kind in BuiltinEffect::iter() {
             let mut effect = create_effect(&EffectSettings::new(kind, Vec::new()));
             for (index, param) in effect.params().iter().enumerate() {
                 assert_eq!(
@@ -791,9 +790,9 @@ mod tests {
 
     #[test]
     fn created_effects_take_their_saved_values() {
-        let saved = EffectSettings::new(EffectKind::Eq, vec![30, 0xFF, 0x40]);
+        let saved = EffectSettings::new(BuiltinEffect::Eq, vec![30, 0xFF, 0x40]);
         let effect = create_effect(&saved);
-        let defaults = default_settings(EffectKind::Eq).values;
+        let defaults = default_settings(BuiltinEffect::Eq).values;
         assert_eq!(effect.param(0), 30);
         assert_eq!(effect.param(1), 127, "a pitch above 127 is clamped");
         assert_eq!(effect.param(2), 0x40);
@@ -806,9 +805,9 @@ mod tests {
 
     #[test]
     fn values_past_an_effects_params_are_ignored() {
-        let mut values = default_settings(EffectKind::Eq).values;
+        let mut values = default_settings(BuiltinEffect::Eq).values;
         values.push(0x12);
-        let effect = create_effect(&EffectSettings::new(EffectKind::Eq, values.clone()));
+        let effect = create_effect(&EffectSettings::new(BuiltinEffect::Eq, values.clone()));
         let read: Vec<u8> = (0..effect.params().len())
             .map(|i| effect.param(i))
             .collect();
@@ -817,7 +816,7 @@ mod tests {
 
     #[test]
     fn saved_params_are_clamped() {
-        let mut settings = default_settings(EffectKind::Eq);
+        let mut settings = default_settings(BuiltinEffect::Eq);
         let saved = set_saved_param(&mut settings, LOW_FREQUENCY, 0xFF);
         assert_eq!(saved, Some(PITCH_MAX));
         assert_eq!(settings.values[LOW_FREQUENCY], PITCH_MAX);
@@ -825,18 +824,18 @@ mod tests {
 
     #[test]
     fn saved_params_fill_in_the_defaults_of_missing_values() {
-        let mut settings = EffectSettings::new(EffectKind::Eq, vec![30]);
+        let mut settings = EffectSettings::new(BuiltinEffect::Eq, vec![30]);
         assert_eq!(
             set_saved_param(&mut settings, MID_VELOCITY, 0x40),
             Some(0x40)
         );
-        let defaults = default_settings(EffectKind::Eq).values;
+        let defaults = default_settings(BuiltinEffect::Eq).values;
         assert_eq!(settings.values, vec![30, defaults[1], defaults[2], 0x40]);
     }
 
     #[test]
     fn saved_params_ignore_params_the_effect_does_not_have() {
-        let mut settings = default_settings(EffectKind::Eq);
+        let mut settings = default_settings(BuiltinEffect::Eq);
         let before = settings.clone();
         assert_eq!(set_saved_param(&mut settings, 99, 1), None);
         assert_eq!(settings, before);
@@ -844,9 +843,9 @@ mod tests {
 
     #[test]
     fn chains_are_built_in_the_saved_order() {
-        let mut quiet = default_settings(EffectKind::Eq);
+        let mut quiet = default_settings(BuiltinEffect::Eq);
         quiet.values[MID_VELOCITY] = -0x40i8 as u8;
-        let chain = create_chain(&[default_settings(EffectKind::Eq), quiet]);
+        let chain = create_chain(&[default_settings(BuiltinEffect::Eq), quiet]);
         assert_eq!(chain.len(), 2);
         assert_eq!(chain.get(0).unwrap().param(MID_VELOCITY), 0);
         assert_eq!(chain.get(1).unwrap().param(MID_VELOCITY), -0x40i8 as u8);
@@ -854,7 +853,7 @@ mod tests {
 
     #[test]
     fn disabled_effects_keep_their_place_and_let_messages_through() {
-        let mut quiet = default_settings(EffectKind::Eq);
+        let mut quiet = default_settings(BuiltinEffect::Eq);
         quiet.values[MID_VELOCITY] = i8::MIN as u8;
         quiet.enabled = false;
         let mut chain = create_chain(&[quiet]);
@@ -868,7 +867,7 @@ mod tests {
 
     #[test]
     fn turning_off_an_effect_keeps_the_arp_above_it_playing() {
-        let chord = settings(EffectKind::Harmonize, &[(0, 4)]);
+        let chord = settings(BuiltinEffect::Harmonize, &[(0, 4)]);
         let mut chain = create_chain(&[fifth_arp(), chord]);
         let mut out = vec![];
         chain.process(note_on(60), Some(Timing::new(0)), &mut out);
@@ -906,7 +905,7 @@ mod tests {
 
     /// A held arp above a chord of a major third, one pulse in.
     fn arp_into_chord() -> MidiEffectChain {
-        let chord = settings(EffectKind::Harmonize, &[(0, 4)]);
+        let chord = settings(BuiltinEffect::Harmonize, &[(0, 4)]);
         let mut chain = create_chain(&[fifth_arp(), chord]);
         let mut out = vec![];
         chain.process(note_on(60), Some(Timing::new(0)), &mut out);
@@ -941,7 +940,7 @@ mod tests {
         let mut chain = create_chain(&[fifth_arp()]);
         let mut out = vec![];
         chain.process(note_on(60), Some(Timing::new(0)), &mut out);
-        chain.push_settings(&settings(EffectKind::Harmonize, &[(0, 4)]));
+        chain.push_settings(&settings(BuiltinEffect::Harmonize, &[(0, 4)]));
         out.clear();
         out.extend(run_pulse(&mut chain, 1));
         out.extend(run_pulse(&mut chain, 2));
@@ -985,7 +984,7 @@ mod tests {
         assert_eq!(out, vec![cc(20, 0)]);
     }
 
-    fn settings(kind: EffectKind, values: &[(usize, u8)]) -> EffectSettings {
+    fn settings(kind: BuiltinEffect, values: &[(usize, u8)]) -> EffectSettings {
         let mut settings = default_settings(kind);
         for (param, value) in values {
             set_saved_param(&mut settings, *param, *value);
@@ -996,7 +995,7 @@ mod tests {
     /// An arp of steps 0 and 7, a step every 2 ticks.
     fn fifth_arp() -> EffectSettings {
         return settings(
-            EffectKind::Arp,
+            BuiltinEffect::Arp,
             &[(1, 7), (arp::LENGTH_PARAM, 2), (arp::RATE_PARAM, 2)],
         );
     }
@@ -1011,7 +1010,7 @@ mod tests {
 
     #[test]
     fn steps_an_arp_plays_later_go_through_the_effects_after_it() {
-        let quiet = settings(EffectKind::Eq, &[(MID_VELOCITY, -0x40i8 as u8)]);
+        let quiet = settings(BuiltinEffect::Eq, &[(MID_VELOCITY, -0x40i8 as u8)]);
         let mut chain = create_chain(&[fifth_arp(), quiet]);
         let mut out = vec![];
         chain.process(note_on(60), Some(Timing::new(0)), &mut out);
@@ -1028,7 +1027,7 @@ mod tests {
 
     #[test]
     fn a_chord_into_an_arp_gives_each_chord_note_its_own_arp() {
-        let chord = settings(EffectKind::Harmonize, &[(0, 4)]);
+        let chord = settings(BuiltinEffect::Harmonize, &[(0, 4)]);
         let mut chain = create_chain(&[chord, fifth_arp()]);
         let mut out = vec![];
         chain.process(note_on(60), Some(Timing::new(0)), &mut out);
@@ -1076,7 +1075,7 @@ mod tests {
 
     /// An echo whose feedback follows CC 20.
     fn echo_on_cc_20() -> MidiEffectChain {
-        let mut settings = default_settings(EffectKind::Echo);
+        let mut settings = default_settings(BuiltinEffect::Echo);
         settings.param_ccs = vec![None, Some(20)];
         return create_chain(&[settings]);
     }
@@ -1108,7 +1107,7 @@ mod tests {
     #[test]
     fn an_lfo_above_modulates_the_effects_below_it() {
         let lfo = settings(
-            EffectKind::Lfo,
+            BuiltinEffect::Lfo,
             &[
                 (lfo::TARGET_PARAM, 2),
                 (lfo::CC_PARAM, 20),
@@ -1116,7 +1115,7 @@ mod tests {
                 (lfo::DEPTH_PARAM, 0x7F),
             ],
         );
-        let mut echo = default_settings(EffectKind::Echo);
+        let mut echo = default_settings(BuiltinEffect::Echo);
         echo.param_ccs = vec![None, Some(20)];
         let mut chain = create_chain(&[lfo, echo]);
         let mut out = vec![];
@@ -1136,10 +1135,10 @@ mod tests {
 
     #[test]
     fn a_cc_reaches_only_the_effects_below_whatever_sends_it() {
-        let mut echo = default_settings(EffectKind::Echo);
+        let mut echo = default_settings(BuiltinEffect::Echo);
         echo.param_ccs = vec![None, Some(20)];
         let lfo = settings(
-            EffectKind::Lfo,
+            BuiltinEffect::Lfo,
             &[
                 (lfo::TARGET_PARAM, 2),
                 (lfo::CC_PARAM, 20),

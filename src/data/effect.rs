@@ -12,7 +12,7 @@ const PLUGIN_PREFIX: &str = "plugin:";
 #[derive(
     Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq, EnumIter, Display, EnumString,
 )]
-pub enum EffectKind {
+pub enum BuiltinEffect {
     Eq,
     Arp,
     Harmonize,
@@ -25,94 +25,91 @@ pub enum EffectKind {
     NoteToCc,
     Probability,
 }
-impl EffectKind {
+impl BuiltinEffect {
     pub fn name(&self) -> &'static str {
         return match self {
-            EffectKind::Eq => "EQ",
-            EffectKind::Arp => "Arp",
-            EffectKind::Harmonize => "Chord",
-            EffectKind::Lfo => "LFO",
-            EffectKind::Echo => "Echo",
-            EffectKind::Envelope => "Envelope",
-            EffectKind::Swing => "Swing",
-            EffectKind::Randomize => "Randomizer",
-            EffectKind::Scale => "Scale",
-            EffectKind::NoteToCc => "Note to CC",
-            EffectKind::Probability => "Probability",
+            BuiltinEffect::Eq => "EQ",
+            BuiltinEffect::Arp => "Arp",
+            BuiltinEffect::Harmonize => "Chord",
+            BuiltinEffect::Lfo => "LFO",
+            BuiltinEffect::Echo => "Echo",
+            BuiltinEffect::Envelope => "Envelope",
+            BuiltinEffect::Swing => "Swing",
+            BuiltinEffect::Randomize => "Randomizer",
+            BuiltinEffect::Scale => "Scale",
+            BuiltinEffect::NoteToCc => "Note to CC",
+            BuiltinEffect::Probability => "Probability",
         };
     }
 }
 
-/// What an effect in an instrument's chain is: one of the built-in effects, or a plugin from the
-/// plugins folder, which can have any parameters. It's saved as one string, the built-in
-/// effect's name or `plugin:` and the plugin's path, so projects without plugins are saved as
-/// before.
+/// Saved as one string, the built-in effect's name or `plugin:` and the plugin's path, so
+/// projects without plugins are saved the same as before.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub enum EffectType {
-    Builtin(EffectKind),
+pub enum EffectKind {
+    Builtin(BuiltinEffect),
     Plugin(String),
 }
-impl EffectType {
-    /// Every effect that can be added: the built-in ones, then the loaded plugins.
-    pub fn all() -> Vec<EffectType> {
-        let builtin = EffectKind::iter().map(EffectType::Builtin);
+impl EffectKind {
+    pub fn all() -> Vec<EffectKind> {
+        let builtin = BuiltinEffect::iter().map(EffectKind::Builtin);
         let plugins = plugins::registry()
             .effects()
             .iter()
-            .map(|plugin| EffectType::Plugin(plugin.id.clone()));
+            .map(|plugin| EffectKind::Plugin(plugin.id.clone()));
         return builtin.chain(plugins).collect();
     }
 
     pub fn name(&self) -> String {
         return match self {
-            EffectType::Builtin(kind) => kind.name().to_owned(),
-            EffectType::Plugin(id) => match plugins::registry().effect(id) {
+            EffectKind::Builtin(kind) => kind.name().to_owned(),
+            EffectKind::Plugin(id) => match plugins::registry().effect(id) {
                 Some(plugin) => plugin.name.clone(),
                 None => format!("Missing: {id}"),
             },
         };
     }
 }
-impl From<EffectKind> for EffectType {
-    fn from(kind: EffectKind) -> Self {
-        return EffectType::Builtin(kind);
+impl From<BuiltinEffect> for EffectKind {
+    fn from(kind: BuiltinEffect) -> Self {
+        return EffectKind::Builtin(kind);
     }
 }
-impl From<&EffectType> for EffectType {
-    fn from(effect: &EffectType) -> Self {
+impl From<&EffectKind> for EffectKind {
+    fn from(effect: &EffectKind) -> Self {
         return effect.clone();
     }
 }
 #[cfg(test)]
-impl PartialEq<EffectKind> for EffectType {
-    fn eq(&self, other: &EffectKind) -> bool {
-        return *self == EffectType::Builtin(*other);
+impl PartialEq<BuiltinEffect> for EffectKind {
+    fn eq(&self, other: &BuiltinEffect) -> bool {
+        return *self == EffectKind::Builtin(*other);
     }
 }
-impl fmt::Display for EffectType {
+impl fmt::Display for EffectKind {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         return match self {
-            EffectType::Builtin(kind) => write!(f, "{kind}"),
-            EffectType::Plugin(id) => write!(f, "{PLUGIN_PREFIX}{id}"),
+            EffectKind::Builtin(kind) => write!(f, "{kind}"),
+            EffectKind::Plugin(id) => write!(f, "{PLUGIN_PREFIX}{id}"),
         };
     }
 }
-impl FromStr for EffectType {
+impl FromStr for EffectKind {
     type Err = strum::ParseError;
 
     fn from_str(text: &str) -> Result<Self, Self::Err> {
         if let Some(id) = text.strip_prefix(PLUGIN_PREFIX) {
-            return Ok(EffectType::Plugin(id.to_owned()));
+            return Ok(EffectKind::Plugin(id.to_owned()));
         }
-        return Ok(EffectType::Builtin(text.parse()?));
+        return Ok(EffectKind::Builtin(text.parse()?));
     }
 }
-impl Serialize for EffectType {
+impl Serialize for EffectKind {
     fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
         return serializer.collect_str(self);
     }
 }
-impl<'de> Deserialize<'de> for EffectType {
+impl<'de> Deserialize<'de> for EffectKind {
     fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
         let text = String::deserialize(deserializer)?;
         return text
@@ -121,11 +118,11 @@ impl<'de> Deserialize<'de> for EffectType {
     }
 }
 
-/// An effect in an instrument's chain as it's saved: its type and the value of each of its
+/// An effect in an instrument's chain as it's saved: its kind and the value of each of its
 /// parameters, in the order the effect lists them.
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
 pub struct EffectSettings {
-    pub kind: EffectType,
+    pub kind: EffectKind,
     pub values: Vec<u8>,
     pub enabled: bool,
     /// The CC that modulates each parameter, in the same order as `values`. Parameters past
@@ -133,7 +130,7 @@ pub struct EffectSettings {
     pub param_ccs: Vec<Option<u8>>,
 }
 impl EffectSettings {
-    pub fn new(kind: impl Into<EffectType>, values: Vec<u8>) -> Self {
+    pub fn new(kind: impl Into<EffectKind>, values: Vec<u8>) -> Self {
         return Self {
             kind: kind.into(),
             values,
