@@ -23,12 +23,13 @@ pub type Migration = fn(Value) -> Result<Value>;
 
 /// Each file version before the current one, with the migration that turns its payload into
 /// the next version's.
-const MIGRATIONS: &[(u16, Migration)] = &[(3, v3_to_v4), (4, v4_to_v5), (5, v5_to_v6)];
+const MIGRATIONS: &[(u16, Migration)] =
+    &[(3, v3_to_v4), (4, v4_to_v5), (5, v5_to_v6), (6, v6_to_v7)];
 
 /// The first file version written as MessagePack. Older files used bincode, which can't be
 /// migrated as it doesn't store field names.
 pub const FIRST_MESSAGEPACK_VERSION: u16 = 3;
-pub const PROJECT_VERSION: u16 = 6;
+pub const PROJECT_VERSION: u16 = 7;
 
 /// Passes a payload of `version` through every migration up to [`PROJECT_VERSION`].
 pub fn migrate(payload: Value, version: u16) -> Result<Value> {
@@ -47,6 +48,11 @@ fn v5_to_v6(payload: Value) -> Result<Value> {
         .map(|name| (Value::from(name), Value::Nil))
         .collect();
     return add_instrument_field(payload, "patch", Value::Map(patch));
+}
+
+/// Version 7 added plugin effects, so older projects need no changes.
+fn v6_to_v7(payload: Value) -> Result<Value> {
+    return Ok(payload);
 }
 
 fn add_instrument_field(mut payload: Value, name: &str, value: Value) -> Result<Value> {

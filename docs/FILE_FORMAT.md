@@ -1,7 +1,7 @@
 # Project file format
 
 This page describes how mTrak saves a project (`.mtrak`), so other programs can read and write
-it. It describes file version 6, written by mTrak v0.9.0 and later.
+it. It describes file version 7, written by mTrak v0.11.0 and later.
 
 A project file is a short header followed by a [MessagePack](https://msgpack.org) payload.
 Everything in the payload is a map with named fields, except the notes in a pattern, which are
@@ -278,6 +278,7 @@ Some cells and their bytes:
 
 ## Older versions
 
+- [File version 6](archive/FILE_FORMAT_v6.md), written by mTrak v0.9.0 to v0.10.0.
 - [File version 5](archive/FILE_FORMAT_v5.md), written by mTrak v0.8.0.
 - [File version 4](archive/FILE_FORMAT_v4.md), written by mTrak v0.7.0 to v0.7.1.
 - [File version 3](archive/FILE_FORMAT_v3.md), written by mTrak v0.6.0.
