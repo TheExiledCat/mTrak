@@ -77,9 +77,9 @@ Leave one at `Off` to not send it.
 
 Each instrument can have a chain of live MIDI effects. Press `Ctrl+R` for the active
 instrument's dialog and choose `Effects` to add them. Each effect's `CC mapping` lets pattern
-commands change its settings while the song plays. The guide is
-[EFFECTS.md](EFFECTS.md), which is also included in every release zip. You can write your own
-effects in Lua, see [PLUGINS.md](PLUGINS.md).
+commands change its settings while the song plays, and can learn the CC from your controller.
+The guide is [EFFECTS.md](EFFECTS.md), which is also included in every release zip. You can
+write your own effects in Lua, see [PLUGINS.md](PLUGINS.md).
 
 ## Exporting to MIDI
 

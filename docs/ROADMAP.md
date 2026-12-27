@@ -12,6 +12,7 @@ Planned features, in no particular order:
     - [X] trigger mtrak to start and stop playback, sync to midi controller
     - [X] follow an external MIDI clock, with start, stop, continue and song position
     - [X] separate ports for notes and clock
+    - [X] learn the CC an effect setting follows
     - [ ] Change sequence/pattern using Program Select In
 - [X] **MIDI clock out**: send clock and start/stop to sync external sequencers, drum machines and arpeggiators
 - [ ] **Multiple output ports**: map instruments to different MIDI devices, not just channels on one port
