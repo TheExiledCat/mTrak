@@ -697,7 +697,6 @@ fn open_cc_mapping_dialog(state: &mut AppState, instrument: u8, effect: usize) {
     state.open_dialog(dialog);
 }
 
-/// The option of a CC list that a parameter's mapping is on: 0 for none, then the CCs.
 fn mapped_option(state: &AppState, target: LearnTarget) -> usize {
     return state.project().instruments[target.instrument as usize]
         .effects
@@ -1286,11 +1285,10 @@ mod tests {
     fn the_learn_button_maps_a_parameter_and_the_dialog_shows_it() {
         let mut state = AppState::new(Project::empty(), Theme::monochrome()).unwrap();
         let instrument = state.active_instrument;
-        state.add_effect(instrument, EffectKind::Arp);
+        state.add_effect(instrument, BuiltinEffect::Arp);
         open_cc_mapping_dialog(&mut state, instrument, 0);
         let mut dialog = state.take_pending_dialogs().remove(0);
         let press = |code| Event::Key(KeyEvent::new(code, KeyModifiers::NONE));
-        // from the first parameter's list to its learn button
         for code in [KeyCode::Tab, KeyCode::Char(' ')] {
             dialog.handle_event(&mut state, &press(code));
         }
@@ -1301,7 +1299,6 @@ mod tests {
         };
         assert_eq!(state.learning(), Some(target));
 
-        // pressing it again cancels
         dialog.handle_event(&mut state, &press(KeyCode::Char(' ')));
         assert_eq!(state.learning(), None);
         dialog.handle_event(&mut state, &press(KeyCode::Char(' ')));
@@ -1321,7 +1318,7 @@ mod tests {
     fn closing_the_mapping_dialog_stops_learning() {
         let mut state = AppState::new(Project::empty(), Theme::monochrome()).unwrap();
         let instrument = state.active_instrument;
-        state.add_effect(instrument, EffectKind::Arp);
+        state.add_effect(instrument, BuiltinEffect::Arp);
         open_cc_mapping_dialog(&mut state, instrument, 0);
         let mut dialog = state.take_pending_dialogs().remove(0);
         let press = |code| Event::Key(KeyEvent::new(code, KeyModifiers::NONE));

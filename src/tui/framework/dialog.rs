@@ -1255,7 +1255,6 @@ impl DialogInput for NumberBox {
 /// in `on_update`, where `Press::pressed` tells which button it was.
 pub struct Buttons {
     labels: Vec<String>,
-    /// Takes the place of `labels` when drawing, for buttons whose text depends on the app.
     label_source: Option<LabelSource>,
     focused: Option<usize>,
     presses: u32,
@@ -1481,7 +1480,6 @@ pub struct Select<V = usize> {
     /// Defaults to the list's height.
     page_step: Option<usize>,
     focused: bool,
-    /// Where the selection is read from while the list is closed, so it follows the app.
     follow: Option<SelectionSource>,
     checks: Option<Vec<bool>>,
     /// What was picked and ticked when the list opened, which Esc goes back to.
@@ -1565,8 +1563,7 @@ impl<V> Select<V> {
         return self;
     }
 
-    /// Has the selection follow `source` while the list is closed, for a value that can change
-    /// without the dialog, like one set by MIDI learn.
+    /// Only while the list is closed, so it doesn't jump around while picking.
     pub fn follow(mut self, source: impl Fn(&AppState) -> usize + 'static) -> Self {
         self.follow = Some(Box::new(source));
         return self;

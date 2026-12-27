@@ -1410,7 +1410,6 @@ impl AppState {
         return !self.has_changes && self.saved_position == self.undo_stack.position();
     }
 
-    /// The effect parameter waiting to be mapped to the next CC from the MIDI input.
     pub fn learning(&self) -> Option<LearnTarget> {
         return self.learning;
     }
@@ -1420,8 +1419,7 @@ impl AppState {
     pub fn stop_learning(&mut self) {
         self.learning = None;
     }
-    /// Maps the learning parameter to the first CC in the input, and keeps that CC from
-    /// reaching the instrument.
+    /// The learnt CC is taken out of the input, so it doesn't reach the instrument.
     fn learn_cc(&mut self) {
         let Some(target) = self.learning else {
             return;
@@ -1441,7 +1439,11 @@ impl AppState {
         );
         self.learning = None;
         self.set_effect_param_cc(target.instrument, target.effect, target.param, Some(cc));
-        self.notify(format!("CC {cc} MAPPED"));
+        let number = match self.config.hex_values {
+            true => format!("{cc:02X}"),
+            false => cc.to_string(),
+        };
+        self.notify(format!("CC {number} MAPPED"));
     }
     pub fn drain_midi_input(&mut self) -> Vec<Message> {
         return std::mem::take(&mut self.pending_midi_input);
@@ -1727,7 +1729,6 @@ impl AppState {
         });
     }
 }
-/// An effect parameter that is waiting for a CC to follow.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct LearnTarget {
     pub instrument: u8,
@@ -1904,7 +1905,7 @@ mod tests {
 
     fn learning_state() -> (AppState, LearnTarget) {
         let mut state = effect_state();
-        state.add_effect(1, EffectKind::Echo);
+        state.add_effect(1, BuiltinEffect::Echo);
         let target = LearnTarget {
             instrument: 1,
             effect: 0,
