@@ -36,12 +36,11 @@ A CC sent on the instrument's channel then sets the setting instead of reaching 
 `00` is its lowest value and `7F` its highest. Choices are split evenly over the CC's values,
 and a toggle is on from `40`.
 
-Instead of picking a CC from the list, you can have mTrak learn it from a MIDI controller. Each
-setting in `CC mapping` has a `Learn` button below it. Press it with `Space` and the button
-reads `Listening`: move a knob or fader on the controller connected to your MIDI input, and
-the setting is mapped to the first CC that arrives. That CC isn't sent on to the instrument.
-Press the button again, or close the dialog with `Esc` or `Enter`, to stop listening without
-mapping anything. Learning only hears the `MIDI input` you picked in the MIDI dialog (`Ctrl+O`).
+Instead of picking a CC from the list, you can have mTrak learn it from a MIDI controller. In
+`CC mapping`, move to a setting and press `L`: it reads `Listening`, and the next CC from the
+controller connected to your MIDI input is mapped to it. That CC isn't sent on to the
+instrument. Press `L` again, or close the dialog with `Esc` or `Enter`, to stop listening
+without mapping anything. Learning only hears the `MIDI input` you picked in the MIDI dialog (`Ctrl+O`).
 
 ```
 ---|1|--|S14   select CC 20, which the Echo's Feedback follows

@@ -195,7 +195,7 @@ impl<C: DialogInput> Slot for InputSlot<C> {
 type OnSubmit = Box<dyn FnOnce(&mut AppState, DialogResult) -> Result<()>>;
 type OnCancel = Box<dyn FnOnce(&mut AppState)>;
 type SelectionSource = Box<dyn Fn(&AppState) -> usize>;
-type LabelSource = Box<dyn Fn(&AppState) -> Vec<String>>;
+type ListeningSource = Box<dyn Fn(&AppState) -> bool>;
 type OnUpdate = Box<dyn FnMut(&mut AppState, &mut DialogFields) -> Result<()>>;
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -383,6 +383,7 @@ impl Dialog {
         let checkbox = Checkbox::new("");
         let buttons = Buttons::new(Vec::<String>::new());
         let number = NumberBox::new("", 2).steps();
+        let learnable = Learnable::new(Select::new(Vec::<String>::new()), |_| false);
         sections.push(
             dialog
                 .help_section("Dialogs")
@@ -398,6 +399,7 @@ impl Dialog {
                 .entries(buttons.keys.help_entries(Buttons::describe))
                 .entries(number.keys.help_entries(NumberBox::describe))
                 .entries(List::help_entries())
+                .entries(learnable.keys.help_entries(Learnable::describe))
                 .entry(
                     "0-9 / A-F",
                     "Pick the dropdown option at that number, from 0",
@@ -785,6 +787,118 @@ impl<T: DialogInput> DialogInput for Indented<T> {
     }
     fn set_value(&mut self, value: T::Value) {
         self.inner.set_value(value);
+    }
+}
+
+/// A dropdown that can also be set from a MIDI controller. Its value counts the presses of the
+/// learn key along with the selection, so `on_update` hears about both.
+pub struct Learnable {
+    select: Select,
+    listening: ListeningSource,
+    presses: u32,
+    keys: Keymap<LearnableAction>,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum LearnableAction {
+    Learn,
+}
+
+impl Action for LearnableAction {}
+
+impl Learnable {
+    pub fn new(select: Select, listening: impl Fn(&AppState) -> bool + 'static) -> Self {
+        return Self {
+            select,
+            listening: Box::new(listening),
+            presses: 0,
+            keys: Keymap::new("dialog").bind(Key::char('l'), LearnableAction::Learn, "Learn"),
+        };
+    }
+}
+
+impl KeyActions for Learnable {
+    type Action = LearnableAction;
+
+    fn keymap(&self) -> &Keymap<LearnableAction> {
+        return &self.keys;
+    }
+
+    fn perform(&mut self, action: LearnableAction, _state: &mut AppState) -> Result<()> {
+        match action {
+            LearnableAction::Learn => self.presses += 1,
+        }
+        return Ok(());
+    }
+
+    fn describe(action: LearnableAction) -> &'static str {
+        return match action {
+            LearnableAction::Learn => "Map a CC mapping dropdown to the next CC from MIDI input",
+        };
+    }
+}
+
+impl MtrakWidget for Learnable {
+    fn update(&mut self, state: &mut AppState) {
+        self.select.update(state);
+    }
+
+    fn handle_event(&mut self, state: &mut AppState, event: &Event) -> bool {
+        if !self.select.is_open() && self.dispatch(state, event) {
+            return true;
+        }
+        return self.select.handle_event(state, event);
+    }
+
+    fn key_hints(&self, state: &AppState, hints: &mut Vec<KeyHint>) {
+        if !self.select.is_open() {
+            self.keys.hints(hints);
+        }
+        self.select.key_hints(state, hints);
+    }
+
+    fn render(&mut self, state: &AppState, area: Rect, buf: &mut Buffer) {
+        if !(self.listening)(state) {
+            self.select.render(state, area, buf);
+            return;
+        }
+        let label = self.select.label.as_deref().unwrap_or_default();
+        let mut spans = label_spans(state, label, self.select.focused).to_vec();
+        spans.push(Span::styled(
+            " Listening, move a control",
+            state.theme.selection,
+        ));
+        Line::from(spans).render(area, buf);
+    }
+}
+
+impl DialogComponent for Learnable {
+    fn focusable(&self) -> bool {
+        return self.select.focusable();
+    }
+    fn set_focused(&mut self, focused: bool) {
+        self.select.set_focused(focused);
+    }
+    fn takes_keys_first(&self) -> bool {
+        return self.select.takes_keys_first();
+    }
+    fn takes_all_keys(&self) -> bool {
+        return self.select.takes_all_keys();
+    }
+    fn render_overlay(&mut self, state: &AppState, bounds: Rect, buf: &mut Buffer) {
+        self.select.render_overlay(state, bounds, buf);
+    }
+}
+
+impl DialogInput for Learnable {
+    type Value = (usize, u32);
+
+    fn value(&self) -> (usize, u32) {
+        return (self.select.value(), self.presses);
+    }
+    fn set_value(&mut self, (selected, presses): (usize, u32)) {
+        self.select.set_value(selected);
+        self.presses = presses;
     }
 }
 
@@ -1255,7 +1369,6 @@ impl DialogInput for NumberBox {
 /// in `on_update`, where `Press::pressed` tells which button it was.
 pub struct Buttons {
     labels: Vec<String>,
-    label_source: Option<LabelSource>,
     focused: Option<usize>,
     presses: u32,
     last: usize,
@@ -1273,18 +1386,11 @@ impl Buttons {
     pub fn new(labels: Vec<impl Into<String>>) -> Self {
         return Self {
             labels: labels.into_iter().map(|l| l.into()).collect(),
-            label_source: None,
             focused: None,
             presses: 0,
             last: 0,
             keys: Keymap::new("dialog").bind(Key::char(' '), ButtonsAction::Press, "Press"),
         };
-    }
-
-    /// Draws the labels `source` gives instead, as many as the buttons made with `new`.
-    pub fn labels_from(mut self, source: impl Fn(&AppState) -> Vec<String> + 'static) -> Self {
-        self.label_source = Some(Box::new(source));
-        return self;
     }
 }
 
@@ -1325,11 +1431,7 @@ impl MtrakWidget for Buttons {
 
     fn render(&mut self, state: &AppState, area: Rect, buf: &mut Buffer) {
         let mut spans = Vec::new();
-        let labels = match &self.label_source {
-            Some(source) => source(state),
-            None => self.labels.clone(),
-        };
-        for (index, label) in labels.iter().enumerate() {
+        for (index, label) in self.labels.iter().enumerate() {
             if index > 0 {
                 spans.push(Span::raw("  "));
             }
