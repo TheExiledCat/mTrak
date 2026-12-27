@@ -39,6 +39,8 @@ use crate::{
 const TRACK_PADDING_TOP: u16 = 1;
 /// The track header and the padding below it.
 const TRACK_HEADER_HEIGHT: u16 = 1 + TRACK_PADDING_TOP;
+/// The width of a column of line numbers.
+const LINE_NUMBERS_WIDTH: u16 = 2;
 
 /// How far below the top of the tracks the rows start.
 fn rows_top_offset(state: &AppState) -> u16 {
@@ -49,21 +51,12 @@ fn rows_top_offset(state: &AppState) -> u16 {
     };
 }
 
-/// A row number as the settings show it: two hex digits, or decimal ones that start over at
-/// 100.
+/// A row number as the settings show it: two hex or decimal digits, which start over at 100.
 fn line_number(state: &AppState, row: u16) -> String {
     return if state.config.hex_line_numbers {
-        format!("{row:02X}")
+        format!("{:02X}", row % 0x100)
     } else {
         format!("{:02}", row % 100)
-    };
-}
-
-fn line_numbers_width(state: &AppState, row_count: u16) -> u16 {
-    return if state.config.hex_line_numbers && row_count > 0x100 {
-        3
-    } else {
-        2
     };
 }
 
@@ -1533,11 +1526,10 @@ impl MtrakWidget for TimeLineView {
 
         let track_width = constants::TRACK_WIDTH as u16;
         // neighbouring tracks overlap by one column so they share a single border
-        let number_width = line_numbers_width(state, pattern.row_count());
         let numbers_width = if state.config.line_numbers == LineNumbers::None {
             0
         } else {
-            2 * number_width
+            2 * LINE_NUMBERS_WIDTH
         };
         let fitting = top_bottom[1].width.saturating_sub(2 + numbers_width + 1) / (track_width - 1);
         self.capacity = fitting.min(pattern.track_count as u16).max(1) as u8;
@@ -1553,12 +1545,12 @@ impl MtrakWidget for TimeLineView {
         // there are none
         let spacer_width = top_bottom[1]
             .width
-            .saturating_sub(2 + 2 * number_width + tracks_width)
-            .min(number_width);
+            .saturating_sub(2 + 2 * LINE_NUMBERS_WIDTH + tracks_width)
+            .min(LINE_NUMBERS_WIDTH);
         let sides = state.config.line_numbers;
         let side_width = |numbered: bool| {
             return if numbered {
-                number_width
+                LINE_NUMBERS_WIDTH
             } else if sides == LineNumbers::None {
                 0
             } else {
@@ -1909,15 +1901,19 @@ mod tests {
     }
 
     #[test]
-    fn long_patterns_scroll_to_their_last_row_with_wider_line_numbers() {
+    fn long_patterns_scroll_to_their_last_row_with_two_digit_line_numbers() {
         let (mut state, mut view) = editor();
         state.edit_pattern(|_, pattern| pattern.set_length(MAX_ROWS));
         view.perform(TimelineAction::JumpToLastRow, &mut state)
             .unwrap();
         assert_eq!(view.row_index, 0xFFF);
         let lines = screen(&state, &mut view);
-        assert!(lines.iter().any(|line| line.contains("FFF")));
-        assert!(lines.iter().any(|line| line.contains("FF8")));
+        assert!(
+            lines
+                .iter()
+                .any(|line| line.trim_start().starts_with("FF│"))
+        );
+        assert!(!lines.iter().any(|line| line.contains("FFF")));
     }
 
     #[test]

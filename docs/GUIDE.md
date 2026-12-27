@@ -58,7 +58,8 @@ shares them.
 ## Pattern length
 
 A pattern has 1 to `1000` (hex) rows, `40` by default. The length is changed a row at a time
-with the `LEN` keys shown in the pattern box, and `Alt+=` and `Alt+-` double and halve it.
+with the `LEN` keys shown in the pattern box, and `Alt+=` and `Alt+-` double and halve it. Line
+numbers have two digits, so they start over at `00` after `FF`.
 
 ## Playing and recording
 
