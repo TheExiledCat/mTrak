@@ -1,5 +1,28 @@
 # Changelog
 
+## v0.11.0 - 2026-12-27
+
+### Added
+
+- **Lua plugins.** Write your own MIDI effects and drop them in the `plugins` folder of mTrak's
+  config folder. They're loaded at startup and show up in the `Add effect` list next to the
+  built-in ones, with their own settings, which can follow CCs like any other effect's. An
+  example, `velocity_set.lua`, is put in the folder when mTrak creates it. See
+  [PLUGINS.md](PLUGINS.md).
+- **MIDI learn.** In an effect's `CC mapping` dialog, move to a setting and press `L`, then
+  move a knob or fader on your MIDI controller: the setting follows that CC. Press `L` again
+  or close the dialog to cancel.
+- **Track names.** `Alt+Shift+T` names the track under the cursor, shown above it as `Kick 01`.
+  Every pattern shares the names. They're hidden when track numbers are turned off.
+- **Longer patterns.** A pattern can have up to `1000` (hex) rows, up from `100`. `Alt+=`
+  doubles the length and `Alt+-` halves it. Row numbers keep two digits and start over at `00`
+  after `FF`. The `D` command (pattern break) still only reaches rows up to `FF`.
+
+### Changed
+
+- The project file version is now 7. Older projects open as before, but once saved by this
+  version they can't be opened by older versions of mTrak.
+
 ## v0.10.0 - 2026-12-14
 
 ### Added
