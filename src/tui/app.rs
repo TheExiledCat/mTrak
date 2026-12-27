@@ -2,6 +2,7 @@ use std::{
     collections::{HashSet, VecDeque},
     fmt::Write,
     fs,
+    ops::Range,
     path::{Path, PathBuf},
     sync::{
         Arc,
@@ -455,7 +456,7 @@ impl AppStateAction {
                 block: Block {
                     track: *track as u8,
                     width: 1,
-                    row: *row as u8,
+                    row: *row as u16,
                     height: 1,
                 },
                 column: Some(edited_column(previous_cell, new_cell)),
@@ -888,6 +889,12 @@ impl AppState {
                 new,
                 removed_rows,
             });
+        }
+    }
+    pub fn set_track_name(&mut self, track: u8, name: &str) {
+        let name = name.trim();
+        if self.project.track_names[track as usize] != name {
+            self.project_mut().track_names[track as usize] = name.to_owned();
         }
     }
     pub fn open_dialog(&mut self, dialog: Dialog) {
@@ -1791,9 +1798,8 @@ impl TrackCache {
             }
         }
     }
-    pub fn track_lines(&self, track: usize) -> Vec<Line<'_>> {
-        return self
-            .rows
+    pub fn track_lines(&self, track: usize, rows: Range<usize>) -> Vec<Line<'_>> {
+        return self.rows[rows]
             .iter()
             .map(|row| Line::raw(row.tracks[track].as_str()))
             .collect();
@@ -2056,18 +2062,21 @@ mod tests {
         let mut pattern = Pattern::new(4);
         let mut cache = TrackCache::new();
         cache.sync(PatternId(0), &pattern);
-        assert_eq!(cache.track_lines(1)[2].to_string(), constants::EMPTY_NOTE);
+        assert_eq!(
+            cache.track_lines(1, 0..3)[2].to_string(),
+            constants::EMPTY_NOTE
+        );
 
         let note = Note::new(NoteKind::Off, None, None, Default::default());
         pattern.set_event(2, 1, note);
         cache.sync(PatternId(0), &pattern);
-        assert_eq!(cache.track_lines(1)[2].to_string(), note.to_string());
+        assert_eq!(cache.track_lines(1, 0..3)[2].to_string(), note.to_string());
 
         pattern.set_length(2);
         cache.sync(PatternId(0), &pattern);
-        assert_eq!(cache.track_lines(0).len(), 2);
+        assert_eq!(cache.track_lines(0, 0..2).len(), 2);
 
         cache.sync(PatternId(1), &Pattern::new(8));
-        assert_eq!(cache.track_lines(0).len(), 8);
+        assert_eq!(cache.track_lines(0, 0..8).len(), 8);
     }
 }

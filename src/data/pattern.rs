@@ -13,7 +13,7 @@ use crate::{
 };
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub struct PatternId(pub u8);
-pub const MAX_ROWS: u16 = 0x100;
+pub const MAX_ROWS: u16 = 0x1000;
 const DEFAULT_ROW_COUNT: u16 = 64;
 
 /// The error for a saved pattern that can't be read.
@@ -29,7 +29,7 @@ pub fn same_cells(a: &[PatternRow], b: &[PatternRow]) -> bool {
 pub struct Block {
     pub track: u8,
     pub width: u8,
-    pub row: u8,
+    pub row: u16,
     pub height: u16,
 }
 impl Block {
@@ -139,8 +139,8 @@ impl Pattern {
         return self.rows.len() as u16;
     }
 
-    pub fn last_row(&self) -> u8 {
-        return self.row_count().saturating_sub(1) as u8;
+    pub fn last_row(&self) -> u16 {
+        return self.row_count().saturating_sub(1);
     }
     pub fn get_event(&self, row: usize, track: usize) -> Option<&Note> {
         return self.rows.get(row)?.tracks.get(track);
@@ -460,7 +460,7 @@ impl Pattern {
     }
 
     pub fn expand(&mut self) -> bool {
-        if self.row_count() > 0x80 {
+        if self.row_count() > MAX_ROWS / 2 {
             return false;
         }
         let mut rows = Vec::with_capacity(self.rows.len() * 2);
@@ -902,24 +902,24 @@ mod tests {
 
     #[test]
     fn expand_doubles_up_to_max_rows() {
-        let mut pattern = Pattern::new(0x80);
-        pattern.set_event(0x7F, 0, note());
+        let mut pattern = Pattern::new(MAX_ROWS / 2);
+        pattern.set_event(0x7FF, 0, note());
         assert!(pattern.expand());
         assert_eq!(pattern.row_count(), MAX_ROWS);
         assert_eq!(pattern.rows.len(), MAX_ROWS as usize);
-        assert_eq!(pattern.get_event(0xFE, 0), Some(&note()));
-        assert_eq!(pattern.last_row(), 0xFF);
+        assert_eq!(pattern.get_event(0xFFE, 0), Some(&note()));
+        assert_eq!(pattern.last_row(), 0xFFF);
         assert!(!pattern.expand());
     }
 
     #[test]
     fn shrink_keeps_even_rows() {
         let mut pattern = Pattern::new(MAX_ROWS);
-        pattern.set_event(0xFE, 0, note());
+        pattern.set_event(0xFFE, 0, note());
         assert!(pattern.shrink());
-        assert_eq!(pattern.row_count(), 0x80);
-        assert_eq!(pattern.rows.len(), 0x80);
-        assert_eq!(pattern.get_event(0x7F, 0), Some(&note()));
+        assert_eq!(pattern.row_count(), 0x800);
+        assert_eq!(pattern.rows.len(), 0x800);
+        assert_eq!(pattern.get_event(0x7FF, 0), Some(&note()));
         let mut single = Pattern::new(1);
         assert!(!single.shrink());
     }
@@ -929,7 +929,7 @@ mod tests {
         let mut pattern = Pattern::new(MAX_ROWS);
         pattern.increase_length();
         assert_eq!(pattern.row_count(), MAX_ROWS);
-        pattern.set_length(0x200);
+        pattern.set_length(MAX_ROWS + 1);
         assert_eq!(pattern.rows.len(), MAX_ROWS as usize);
     }
 

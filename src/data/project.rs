@@ -64,6 +64,8 @@ pub struct Project {
     pub metronome: Metronome,
     pub sequence: Vec<SequenceRow>,
     pub instruments: [Instrument; MIDI_CHANNEL_MAX as usize + 1],
+    /// Empty for a track that isn't named. Every pattern shares them.
+    pub track_names: [String; MAX_TRACKS as usize],
     pub patterns: PatternStore,
 }
 /// Numbers about a project, for the Info dialog.
@@ -100,6 +102,7 @@ impl Project {
                 repeats: 1,
             }],
             instruments: std::array::from_fn(|_| Instrument::default()),
+            track_names: std::array::from_fn(|_| String::new()),
             patterns: PatternStore::new(vec![Pattern::default()]),
             midi_input: None,
             clock_input: None,
@@ -328,6 +331,7 @@ mod tests {
         instrument::Patch,
         metronome::MetronomeMode,
         note::{Note, NoteKind, NotePitch},
+        pattern::MAX_ROWS,
     };
 
     fn temp_file(name: &str, contents: &[u8]) -> PathBuf {
@@ -391,6 +395,7 @@ mod tests {
         bass.effects[0].enabled = false;
         bass.effects[0].param_ccs = vec![None, Some(0x4A)];
         bass.patch = test_patch();
+        project.track_names[2] = "Snare".into();
         project.instruments[4].effects = vec![EffectSettings::new(
             EffectKind::Plugin("drums/test.lua".into()),
             vec![1, 2],
@@ -502,6 +507,21 @@ mod tests {
             stats.outside_song, 1,
             "pattern 3; patterns 1 and 2 are empty"
         );
+    }
+
+    #[test]
+    fn a_pattern_of_the_longest_length_saves_and_loads() {
+        let mut project = Project::empty();
+        let pattern = project
+            .patterns
+            .get_pattern_by_id_mut(PatternId(0))
+            .unwrap();
+        pattern.set_length(MAX_ROWS);
+        pattern.set_event(0xFFF, 3, full_note());
+        let loaded = Project::decode(&project.encode().unwrap()).unwrap();
+        let loaded = loaded.patterns.get_pattern_by_id(PatternId(0)).unwrap();
+        assert_eq!(loaded.row_count(), MAX_ROWS);
+        assert_eq!(loaded.get_event(0xFFF, 3), Some(&full_note()));
     }
 
     fn two_pattern_song(cells: &[(u8, usize, &str)]) -> Project {

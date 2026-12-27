@@ -120,7 +120,7 @@ impl CopyBuffers {
         }
     }
     /// paste the buffered block with its top left corner at the given position. Anything falling outside the pattern is truncated
-    pub fn paste_block(&self, pattern: &mut Pattern, start_track: u8, start_row: u8) {
+    pub fn paste_block(&self, pattern: &mut Pattern, start_track: u8, start_row: u16) {
         let Some(buf) = &self.block_buffer else {
             return;
         };

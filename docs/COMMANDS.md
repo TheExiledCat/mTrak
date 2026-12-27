@@ -501,6 +501,7 @@ the top.
 
 - Rows are hex like everywhere else in mTrak, so `D10` is row `10`. FT2 reads the value as
   decimal.
+- It can only target rows up to `FF`, even in longer patterns.
 - A pattern with repeats in the sequence counts as ending, so a break moves on to its next
   repeat.
 - While playing a single pattern, the break jumps to row `xx` of the same pattern. A block loop
