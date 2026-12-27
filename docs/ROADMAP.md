@@ -73,6 +73,8 @@ Planned features, in no particular order:
     - [X] Global Probability
     - [x] CC LFO
     - [ ] Potential custom plugin format scripting method (no VSTs though)
+- [ ] Renamable tracks
+- [ ] Longer pattern lengths (hex 1000 length)
 - [ ] ...and more
 
 Have an idea? Feel free to open an issue.
