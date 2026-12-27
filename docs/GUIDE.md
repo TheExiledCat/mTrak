@@ -51,6 +51,15 @@ mTrak shows as many tracks as fit the terminal. If they don't all fit, the view 
 cursor, and `Alt+/` jumps between the first and last tracks. `Alt+Q`-`I` jump to the first
 eight tracks on screen.
 
+`Alt+Shift+T` names the track under the cursor. The name shows above the track next to its
+number, when track numbers are turned on. Names go with the track's position, so every pattern
+shares them.
+
+## Pattern length
+
+A pattern has 1 to `1000` (hex) rows, `40` by default. The length is changed a row at a time
+with the `LEN` keys shown in the pattern box, and `Alt+=` and `Alt+-` double and halve it.
+
 ## Playing and recording
 
 `Enter` plays the song from the current sequence position, `Ctrl+Space` the current pattern,

@@ -17,6 +17,7 @@ use rmpv::Value;
 use crate::{
     data::metronome::Metronome,
     error::{MTrakError, Result},
+    tui::constants::MAX_TRACKS,
 };
 
 pub type Migration = fn(Value) -> Result<Value>;
@@ -50,8 +51,14 @@ fn v5_to_v6(payload: Value) -> Result<Value> {
     return add_instrument_field(payload, "patch", Value::Map(patch));
 }
 
-/// Version 7 added plugin effects, so older projects need no changes.
-fn v6_to_v7(payload: Value) -> Result<Value> {
+/// Version 7 added track names, plugin effects and patterns of more than 256 rows. Older
+/// projects only need the names.
+fn v6_to_v7(mut payload: Value) -> Result<Value> {
+    let Value::Map(fields) = &mut payload else {
+        return Err(MTrakError::InvalidProject("the project isn't a map".into()));
+    };
+    let names = vec![Value::from(""); MAX_TRACKS as usize];
+    fields.push((Value::from("track_names"), Value::Array(names)));
     return Ok(payload);
 }
 
@@ -167,6 +174,15 @@ mod tests {
 
     const V: u16 = FIRST_MESSAGEPACK_VERSION;
     const TEST_MIGRATIONS: &[(u16, Migration)] = &[(V, rename_tempo_to_bpm), (V + 1, add_speed)];
+
+    #[test]
+    fn version_6_projects_get_unnamed_tracks() {
+        let migrated = v6_to_v7(payload(vec![])).unwrap();
+        let Some(Value::Array(names)) = field(&migrated, "track_names") else {
+            panic!("there are no track names");
+        };
+        assert_eq!(names, &vec![Value::from(""); MAX_TRACKS as usize]);
+    }
 
     #[test]
     fn version_4_projects_get_a_metronome_that_is_off() {

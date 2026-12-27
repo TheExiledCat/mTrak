@@ -40,6 +40,7 @@ doesn't know, so other programs can add their own.
 | `metronome`             | map              | When and how the metronome clicks, see below                 |
 | `sequence`              | array of maps    | The song's order of patterns, see below                      |
 | `instruments`           | array of 16 maps | One instrument per MIDI channel, see below                   |
+| `track_names`           | array of 16 strings | The name of each track, shared by every pattern; empty if it has none |
 | `patterns`              | array of maps    | Every pattern; a pattern's number is its index, see below    |
 
 ### Metronome
@@ -240,7 +241,7 @@ A dropped note's note off is dropped too.
 
 | Field           | Type             | Contents                                       |
 | --------------- | ---------------- | ---------------------------------------------- |
-| `row_count`     | int              | The number of rows, 1-256                      |
+| `row_count`     | int              | The number of rows, 1-4096                     |
 | `track_count`   | int              | The number of tracks, 1 to 16 (8 by default)   |
 | `cells`         | binary           | Every cell, packed as described below          |
 | `channel_mutes` | array of 16 bools | Which MIDI channels are muted in this pattern |

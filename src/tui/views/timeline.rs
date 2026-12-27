@@ -1,4 +1,4 @@
-use std::iter::repeat_n;
+use std::{iter::repeat_n, ops::Range};
 
 use ratatui::{
     buffer::Buffer,
@@ -24,7 +24,7 @@ use crate::{
         app::{AppState, CursorJump, TrackCache, column_index_to_note_string_index},
         constants::{self, NOTE_OFF_KEY},
         framework::{
-            dialog::{Dialog, Label, Select},
+            dialog::{Dialog, Label, Select, TextPrompt},
             keymap::{
                 ALT_SYMBOL, ASCII_ALT_SYMBOL, Action, HelpSection, Key, KeyActions, KeyHint,
                 Keymap, snake_case,
@@ -39,8 +39,6 @@ use crate::{
 const TRACK_PADDING_TOP: u16 = 1;
 /// The track header and the padding below it.
 const TRACK_HEADER_HEIGHT: u16 = 1 + TRACK_PADDING_TOP;
-/// The width of a column of line numbers.
-const LINE_NUMBERS_WIDTH: u16 = 2;
 
 /// How far below the top of the tracks the rows start.
 fn rows_top_offset(state: &AppState) -> u16 {
@@ -58,6 +56,14 @@ fn line_number(state: &AppState, row: u16) -> String {
         format!("{row:02X}")
     } else {
         format!("{:02}", row % 100)
+    };
+}
+
+fn line_numbers_width(state: &AppState, row_count: u16) -> u16 {
+    return if state.config.hex_line_numbers && row_count > 0x100 {
+        3
+    } else {
+        2
     };
 }
 
@@ -130,6 +136,7 @@ pub enum TimelineAction {
     RowLock,
     /// Entering a note moves the cursor one track to the right as well as down by the line add.
     ChordMode,
+    RenameTrack,
     LoopBlock,
     /// Command values on the command column, volumes anywhere else.
     Fill,
@@ -166,7 +173,7 @@ pub enum TransposeArea {
 }
 
 /// Rows F9..F12 jump to, as in FT2. Clamped to the last row for shorter patterns.
-const JUMP_ROWS: [u8; 4] = [0, 16, 32, 48];
+const JUMP_ROWS: [u16; 4] = [0, 16, 32, 48];
 
 /// Cursor movement shared by both modes. As in FT2, left/right move between columns and
 /// run over into the neighbouring track, while Tab/Shift+Tab move a whole track.
@@ -286,6 +293,7 @@ fn normal_keymap() -> Keymap<TimelineAction> {
             .bind(Key::char(' '), ToggleEdit, "Edit")
             .bind(Key::ctrl('l'), RowLock, "Lock")
             .bind(Key::alt('C'), ChordMode, "Chord")
+            .bind(Key::alt('T'), RenameTrack, "Name")
             .bind(Key::ctrl('b'), LoopBlock, "Loop")
             .bind(Key::plain(KeyCode::Esc), ToggleRecord, "Rec")
             .bind(Key::char(NOTE_OFF_KEY), NoteOff, "Off"),
@@ -299,6 +307,7 @@ fn edit_keymap() -> Keymap<TimelineAction> {
             .bind(Key::char(' '), ToggleEdit, "Edit")
             .bind(Key::ctrl('l'), RowLock, "Lock")
             .bind(Key::alt('C'), ChordMode, "Chord")
+            .bind(Key::alt('T'), RenameTrack, "Name")
             .bind(Key::ctrl('b'), LoopBlock, "Loop")
             .bind(Key::plain(KeyCode::Esc), ToggleRecord, "Rec")
             .bind(Key::char(NOTE_OFF_KEY), NoteOff, "Off")
@@ -384,16 +393,28 @@ fn open_paste_length_dialog(state: &mut AppState, row_count: u16, copied_length:
     state.open_dialog(dialog);
 }
 
-fn rows_from(state: &AppState, track: u8, width: u8, row: u8) -> pattern::Block {
+fn open_rename_track_dialog(state: &mut AppState, track: u8) {
+    let mut dialog = Dialog::new(format!("Track {:02}", track + 1));
+    let current = &state.project().track_names[track as usize];
+    let name = dialog.add_field(TextPrompt::new("Name").initial(current));
+    let dialog = dialog.focus_first().on_submit(move |state, result| {
+        let text: &String = result.get(name);
+        state.set_track_name(track, text);
+        return Ok(());
+    });
+    state.open_dialog(dialog);
+}
+
+fn rows_from(state: &AppState, track: u8, width: u8, row: u16) -> pattern::Block {
     return pattern::Block {
         track,
         width,
         row,
-        height: state.active_pattern().row_count() - row as u16,
+        height: state.active_pattern().row_count() - row,
     };
 }
 
-fn all_tracks_from(state: &AppState, row: u8) -> pattern::Block {
+fn all_tracks_from(state: &AppState, row: u16) -> pattern::Block {
     return rows_from(state, 0, state.active_pattern().track_count, row);
 }
 
@@ -421,11 +442,11 @@ fn window_start(track_count: u8, capacity: u8, cursor: u8, start: u8) -> u8 {
     return start;
 }
 
-fn wrap_step(index: u8, step: i32, count: u16) -> u8 {
+fn wrap_step(index: u16, step: i32, count: u16) -> u16 {
     if count == 0 {
         return 0;
     }
-    return (index as i32 + step).rem_euclid(count as i32) as u8;
+    return (index as i32 + step).rem_euclid(count as i32) as u16;
 }
 
 /// Index of the line the selected row is pinned to in a view `height` rows tall.
@@ -435,13 +456,22 @@ fn middle_line(height: u16) -> usize {
     return (height.saturating_sub(1) / 2) as usize;
 }
 
-/// Builds a paragraph scrolled so that line `selected` sits in the middle of a view `height`
-/// rows tall. Blank lines are prepended so the first rows can also reach the middle,
-/// which keeps the highlight fixed while the rows scroll past it.
-fn scrolled_to_middle<'a>(lines: Vec<Line<'a>>, selected: u8, height: u16) -> Paragraph<'a> {
-    let middle = middle_line(height);
-    let padded: Vec<Line> = repeat_n(Line::default(), middle).chain(lines).collect();
-    return Paragraph::new(padded).scroll((selected as u16, 0));
+/// The rows that fit on screen with `selected` in the middle of a view `height` rows tall.
+/// Only these are drawn, as patterns can be thousands of rows long.
+fn rows_on_screen(selected: u16, row_count: u16, height: u16) -> Range<u16> {
+    let middle = middle_line(height) as u16;
+    let first = selected.saturating_sub(middle);
+    let end = selected.saturating_add(height - middle).min(row_count);
+    return first..end.max(first);
+}
+
+/// Lays out the lines of `rows_on_screen` so line `selected` sits in the middle. The first rows
+/// get blank lines above them to reach it, which keeps the highlight fixed while the rows
+/// scroll past.
+fn scrolled_to_middle<'a>(lines: Vec<Line<'a>>, selected: u16, height: u16) -> Paragraph<'a> {
+    let blank = middle_line(height).saturating_sub(selected as usize);
+    let padded: Vec<Line> = repeat_n(Line::default(), blank).chain(lines).collect();
+    return Paragraph::new(padded);
 }
 #[derive(PartialEq)]
 enum TimelineColumnLocation {
@@ -464,14 +494,14 @@ impl TimelineColumnLocation {
 pub struct TimeLineView {
     /// the active pattern's cells as text, so rendering doesn't format every note each frame
     track_cache: TrackCache,
-    row_index: u8,
+    row_index: u16,
     column_index: u8,
     track_index: u8,
     /// The first track on screen and how many fit, as of the last render.
     view_start: u8,
     capacity: u8,
     is_editing: bool,
-    block_anchor: Option<(PatternId, u8, u8)>,
+    block_anchor: Option<(PatternId, u8, u16)>,
     normal_keys: Keymap<TimelineAction>,
     edit_keys: Keymap<TimelineAction>,
     row_lock: bool,
@@ -497,10 +527,9 @@ impl TimeLineView {
 
     fn jump_to(&mut self, jump: CursorJump) {
         let block = jump.block;
-        self.row_index = self.row_index.clamp(
-            block.row,
-            (block.row as u16 + block.height.saturating_sub(1)) as u8,
-        );
+        self.row_index = self
+            .row_index
+            .clamp(block.row, block.row + block.height.saturating_sub(1));
         self.track_index = self
             .track_index
             .clamp(block.track, block.track + block.width.saturating_sub(1));
@@ -613,12 +642,12 @@ impl KeyActions for TimeLineView {
             }
             TimelineAction::PrevTrack => {
                 let count = state.active_pattern().track_count;
-                self.track_index = wrap_step(self.track_index, -1, count as u16);
+                self.track_index = wrap_step(self.track_index.into(), -1, count.into()) as u8;
                 self.column_index = 0;
             }
             TimelineAction::NextTrack => {
                 let count = state.active_pattern().track_count;
-                self.track_index = wrap_step(self.track_index, 1, count as u16);
+                self.track_index = wrap_step(self.track_index.into(), 1, count.into()) as u8;
                 self.column_index = 0;
             }
             TimelineAction::TogglePage => {
@@ -641,7 +670,7 @@ impl KeyActions for TimeLineView {
                     self.column_index -= 1;
                 } else {
                     let count = state.active_pattern().track_count;
-                    self.track_index = wrap_step(self.track_index, -1, count as u16);
+                    self.track_index = wrap_step(self.track_index.into(), -1, count.into()) as u8;
                     self.column_index = constants::TRACK_COLUMN_COUNT - 1;
                 }
             }
@@ -650,7 +679,7 @@ impl KeyActions for TimeLineView {
                     self.column_index += 1;
                 } else {
                     let count = state.active_pattern().track_count;
-                    self.track_index = wrap_step(self.track_index, 1, count as u16);
+                    self.track_index = wrap_step(self.track_index.into(), 1, count.into()) as u8;
                     self.column_index = 0;
                 }
             }
@@ -853,6 +882,7 @@ impl KeyActions for TimeLineView {
                 let first_row = block.row as usize;
                 state.play_block(first_row, first_row + block.height as usize - 1);
             }
+            TimelineAction::RenameTrack => open_rename_track_dialog(state, self.track_index),
             TimelineAction::ChordMode => self.chord_mode = !self.chord_mode,
             TimelineAction::RowLock => {
                 self.row_lock = !self.row_lock;
@@ -904,6 +934,7 @@ impl KeyActions for TimeLineView {
             PasteBlock => "Paste block at the cursor",
             RowLock => "Enable row lock",
             ChordMode => "Toggle chord mode, where entering a note moves to the next track",
+            RenameTrack => "Name the current track",
             Transpose {
                 area,
                 all_instruments,
@@ -979,7 +1010,7 @@ impl TimeLineView {
             track: anchor_track.min(self.track_index),
             width: anchor_track.abs_diff(self.track_index) + 1,
             row: anchor_row.min(cursor_row),
-            height: anchor_row.abs_diff(cursor_row) as u16 + 1,
+            height: anchor_row.abs_diff(cursor_row) + 1,
         });
     }
     fn advance(&mut self, state: &AppState) {
@@ -992,7 +1023,7 @@ impl TimeLineView {
         self.advance(state);
         if self.chord_mode {
             let track_count = state.active_pattern().track_count;
-            self.track_index = wrap_step(self.track_index, 1, track_count as u16);
+            self.track_index = wrap_step(self.track_index.into(), 1, track_count.into()) as u8;
         }
     }
     /// Edits the event under the cursor, then moves down by the line add like entering a note.
@@ -1122,7 +1153,7 @@ impl TimeLineView {
     /// The screen row just below the last row, or `None` when it has scrolled out of view.
     fn pattern_end_y(&self, row_count: u16, rows_top: u16, rows_height: u16) -> Option<u16> {
         let middle = middle_line(rows_height);
-        let offset = middle + (row_count - self.row_index as u16) as usize;
+        let offset = middle + (row_count - self.row_index) as usize;
         return (offset < rows_height as usize).then(|| rows_top + offset as u16);
     }
 
@@ -1205,8 +1236,8 @@ impl TimeLineView {
         buf: &mut Buffer,
     ) {
         let rows_top = rows_top_offset(state);
-        let playback_row = self.locked_playback_row(state).map(u16::from);
-        let lines = (0..row_count)
+        let playback_row = self.locked_playback_row(state);
+        let lines = rows_on_screen(self.row_index, row_count, rows_height)
             .map(|i| {
                 let mut style = state.theme.gutter;
                 if i % 4 == 0 {
@@ -1215,7 +1246,7 @@ impl TimeLineView {
                 if Some(i) == playback_row {
                     style = style.patch(state.theme.highlight_secondary);
                 }
-                if i == self.row_index as u16 {
+                if i == self.row_index {
                     style = style.patch(state.theme.selection);
                 }
                 Line::raw(line_number(state, i)).style(style)
@@ -1252,12 +1283,25 @@ impl TimeLineView {
         .horizontal_margin(1)
         .split(area);
         if state.config.track_numbers {
-            Line::raw(format!("Track {:02}", track_index + 1))
+            let number = track_index + 1;
+            let name = &state.project().track_names[track_index as usize];
+            let title = if name.is_empty() {
+                format!("Track {number:02}")
+            } else {
+                format!("{number:02} {name}")
+            };
+            let width = track_layout[0].width as usize;
+            Line::raw(title.chars().take(width).collect::<String>())
                 .centered()
                 .render(track_layout[0], buf);
         }
 
-        let mut rows = self.track_cache.track_lines(track_index as usize);
+        let row_count = state.active_pattern().row_count();
+        let window = rows_on_screen(self.row_index, row_count, rows_height);
+        let mut rows = self.track_cache.track_lines(
+            track_index as usize,
+            window.start as usize..window.end as usize,
+        );
         if !state.config.show_dashes {
             for row in rows.iter_mut() {
                 *row = Line::from(without_dashes(&row.to_string()));
@@ -1267,28 +1311,26 @@ impl TimeLineView {
             && block.tracks().contains(&(track_index as usize))
         {
             let marked = block.rows();
-            for row in rows.iter_mut().take(marked.end).skip(marked.start) {
-                *row = row.clone().patch_style(state.theme.selection_subtle);
+            for (row, line) in window.clone().zip(&mut rows) {
+                if marked.contains(&(row as usize)) {
+                    *line = line.clone().patch_style(state.theme.selection_subtle);
+                }
             }
         }
-        if let Some(row) = self.locked_playback_row(state) {
-            let index = row as usize;
-            rows[index] = self.highlight_row(
-                state,
-                track_index,
-                row,
-                rows[index].clone(),
+        let highlights = [
+            (
+                self.locked_playback_row(state),
                 state.theme.highlight_secondary,
-            );
+            ),
+            (Some(self.row_index), state.theme.highlight),
+        ];
+        for (row, style) in highlights {
+            let Some(row) = row.filter(|row| window.contains(row)) else {
+                continue;
+            };
+            let index = (row - window.start) as usize;
+            rows[index] = self.highlight_row(state, track_index, row, rows[index].clone(), style);
         }
-        let index = self.row_index as usize;
-        rows[index] = self.highlight_row(
-            state,
-            track_index,
-            self.row_index,
-            rows[index].clone(),
-            state.theme.highlight,
-        );
         scrolled_to_middle(rows, self.row_index, rows_height).render(track_layout[1], buf);
 
         Block::bordered()
@@ -1297,7 +1339,7 @@ impl TimeLineView {
             .render(area, buf);
     }
 
-    fn locked_playback_row(&self, state: &AppState) -> Option<u8> {
+    fn locked_playback_row(&self, state: &AppState) -> Option<u16> {
         let status = state.engine.status();
         if !self.row_lock
             || status.play_mode() == PlayMode::Paused
@@ -1305,14 +1347,14 @@ impl TimeLineView {
         {
             return None;
         }
-        return Some((status.row() as u8).min(state.active_pattern().last_row()));
+        return Some((status.row() as u16).min(state.active_pattern().last_row()));
     }
 
     fn highlight_row<'a>(
         &self,
         state: &AppState,
         track_index: u8,
-        row_index: u8,
+        row_index: u16,
         row: Line<'a>,
         style: Style,
     ) -> Line<'a> {
@@ -1386,7 +1428,7 @@ impl MtrakWidget for TimeLineView {
         if mode == PlayMode::Song {
             state.active_sequence_index = sequence_index;
         }
-        self.row_index = row as u8;
+        self.row_index = row as u16;
     }
     fn handle_event(&mut self, state: &mut AppState, event: &Event) -> bool {
         if self.dispatch(state, event) {
@@ -1491,10 +1533,11 @@ impl MtrakWidget for TimeLineView {
 
         let track_width = constants::TRACK_WIDTH as u16;
         // neighbouring tracks overlap by one column so they share a single border
+        let number_width = line_numbers_width(state, pattern.row_count());
         let numbers_width = if state.config.line_numbers == LineNumbers::None {
             0
         } else {
-            2 * LINE_NUMBERS_WIDTH
+            2 * number_width
         };
         let fitting = top_bottom[1].width.saturating_sub(2 + numbers_width + 1) / (track_width - 1);
         self.capacity = fitting.min(pattern.track_count as u16).max(1) as u8;
@@ -1510,12 +1553,12 @@ impl MtrakWidget for TimeLineView {
         // there are none
         let spacer_width = top_bottom[1]
             .width
-            .saturating_sub(2 + 2 * LINE_NUMBERS_WIDTH + tracks_width)
-            .min(LINE_NUMBERS_WIDTH);
+            .saturating_sub(2 + 2 * number_width + tracks_width)
+            .min(number_width);
         let sides = state.config.line_numbers;
         let side_width = |numbered: bool| {
             return if numbered {
-                LINE_NUMBERS_WIDTH
+                number_width
             } else if sides == LineNumbers::None {
                 0
             } else {
@@ -1586,7 +1629,10 @@ fn remapped(cells: usize, remap: Remap, swap: bool) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::{data::project::Project, tui::theme::Theme};
+    use crate::{
+        data::{pattern::MAX_ROWS, project::Project},
+        tui::theme::Theme,
+    };
 
     fn editor() -> (AppState, TimeLineView) {
         let state = AppState::new(Project::empty(), Theme::monochrome()).unwrap();
@@ -1849,6 +1895,41 @@ mod tests {
         assert_eq!(line_number(&state, 0xAB), "71");
         assert_eq!(line_number(&state, 99), "99");
         assert_eq!(line_number(&state, 100), "00");
+    }
+
+    fn screen(state: &AppState, view: &mut TimeLineView) -> Vec<String> {
+        let area = Rect::new(0, 0, 80, 20);
+        let mut buf = Buffer::empty(area);
+        view.render(state, area, &mut buf);
+        return buf
+            .content()
+            .chunks(area.width as usize)
+            .map(|line| line.iter().map(|cell| cell.symbol()).collect())
+            .collect();
+    }
+
+    #[test]
+    fn long_patterns_scroll_to_their_last_row_with_wider_line_numbers() {
+        let (mut state, mut view) = editor();
+        state.edit_pattern(|_, pattern| pattern.set_length(MAX_ROWS));
+        view.perform(TimelineAction::JumpToLastRow, &mut state)
+            .unwrap();
+        assert_eq!(view.row_index, 0xFFF);
+        let lines = screen(&state, &mut view);
+        assert!(lines.iter().any(|line| line.contains("FFF")));
+        assert!(lines.iter().any(|line| line.contains("FF8")));
+    }
+
+    #[test]
+    fn a_named_track_shows_its_name_and_number() {
+        let (mut state, mut view) = editor();
+        state.set_track_name(1, "  Kick drum and more  ");
+        let header = screen(&state, &mut view).join("\n");
+        assert!(header.contains("Track 01"));
+        assert!(header.contains("02 Kick drum"));
+        assert!(!header.contains("Track 02"));
+        state.set_track_name(1, "");
+        assert!(screen(&state, &mut view).join("\n").contains("Track 02"));
     }
 
     #[test]
