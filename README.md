@@ -18,7 +18,8 @@ Join us on the TrackerCatz Discord server.
 - MIDI out on all 16 channels, one instrument each, with its own patch, transpose and bend range
 - Pattern commands for CCs, slides, pitch bends, chords, retrigs, delays and song flow, in FT2's
   syntax where it has one
-- Live MIDI effects on every instrument, like an arpeggiator, chords, echo and an LFO
+- Live MIDI effects on every instrument, like an arpeggiator, chords, echo and an LFO, plus
+  your own written in Lua
 - Live recording, MIDI input and clock sync, and a metronome
 - MIDI file export for taking a song into a DAW
 - Rebindable keys, themes, and an ASCII mode for any terminal
@@ -45,6 +46,7 @@ Pick a MIDI output with `Ctrl+O`, press `?` for every key and `/` for every patt
 | [Using mTrak](docs/GUIDE.md)               | Keys, playing and recording, instruments, export, files and options |
 | [Commands](docs/COMMANDS.md)               | Every pattern command                                               |
 | [Effects](docs/EFFECTS.md)                 | The live MIDI effects on instruments                                |
+| [Plugins](docs/PLUGINS.md)                 | Writing your own effects in Lua                                     |
 | [Configuration](docs/CONFIG.md)            | Settings, themes and keybindings                                    |
 | [Sync](docs/SYNC.md)                       | MIDI input, clock in and out                                        |
 | [Project file format](docs/FILE_FORMAT.md) | Reading and writing `.mtrak` files from other programs              |

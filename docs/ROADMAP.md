@@ -72,7 +72,7 @@ Planned features, in no particular order:
     - [X] Note to CC
     - [X] Global Probability
     - [x] CC LFO
-    - [ ] Potential custom plugin format scripting method (no VSTs though)
+    - [X] Lua plugins (see [PLUGINS.md](PLUGINS.md), no VSTs)
 - [ ] Renamable tracks
 - [ ] Longer pattern lengths (hex 1000 length)
 - [ ] ...and more

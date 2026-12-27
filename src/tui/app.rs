@@ -45,6 +45,7 @@ use crate::{
         handle::{ClockSource, EngineCommand, EngineHandle},
     },
     error::{MTrakError, Result},
+    plugins,
     tui::{
         constants,
         copy_buffers::CopyBuffers,
@@ -265,6 +266,7 @@ impl App {
     fn sync_dialogs(&mut self) {
         self.dialogs.retain(|d| !d.is_closed());
         self.dialogs.extend(self.state.take_pending_dialogs());
+        self.state.errors.extend(plugins::take_reported_errors());
         for error in self.state.errors.drain(..) {
             self.dialogs.push(Dialog::popup(
                 InfoLevel::Warning,
@@ -1322,7 +1324,7 @@ impl AppState {
         self.project_mut().instruments[channel as usize].patch = patch;
         self.engine.set_patch(channel, patch);
     }
-    pub fn add_effect(&mut self, channel: u8, kind: EffectKind) {
+    pub fn add_effect(&mut self, channel: u8, kind: impl Into<EffectKind>) {
         let settings = default_settings(kind);
         self.project_mut().instruments[channel as usize]
             .effects
@@ -1390,7 +1392,7 @@ impl AppState {
         else {
             return;
         };
-        if param >= effect_params(settings.kind).len() || settings.param_cc(param) == cc {
+        if param >= effect_params(&settings.kind).len() || settings.param_cc(param) == cc {
             return;
         }
         let cc = cc.map(|cc| cc.min(CC_MAX));
@@ -1756,6 +1758,7 @@ impl TrackCache {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::data::effect::BuiltinEffect;
 
     fn effect_state() -> AppState {
         return AppState::new(Project::empty(), Theme::monochrome()).unwrap();
@@ -1765,35 +1768,39 @@ mod tests {
         return state.project().instruments[1]
             .effects
             .iter()
-            .map(|settings| settings.kind)
+            .map(|settings| settings.kind.clone())
             .collect();
     }
 
     #[test]
     fn effects_are_added_moved_and_removed() {
         let mut state = effect_state();
-        state.add_effect(1, EffectKind::Eq);
-        state.add_effect(1, EffectKind::Arp);
-        state.add_effect(1, EffectKind::Harmonize);
+        state.add_effect(1, BuiltinEffect::Eq);
+        state.add_effect(1, BuiltinEffect::Arp);
+        state.add_effect(1, BuiltinEffect::Harmonize);
         assert!(state.project().instruments[0].effects.is_empty());
         state.move_effect(1, 2, 0);
         assert_eq!(
             effect_kinds(&state),
-            vec![EffectKind::Harmonize, EffectKind::Eq, EffectKind::Arp]
+            vec![
+                BuiltinEffect::Harmonize,
+                BuiltinEffect::Eq,
+                BuiltinEffect::Arp
+            ]
         );
         state.move_effect(1, 0, 3);
         state.remove_effect(1, 3);
         state.remove_effect(1, 1);
         assert_eq!(
             effect_kinds(&state),
-            vec![EffectKind::Harmonize, EffectKind::Arp]
+            vec![BuiltinEffect::Harmonize, BuiltinEffect::Arp]
         );
     }
 
     #[test]
     fn effects_are_turned_off_and_on_keeping_their_settings() {
         let mut state = effect_state();
-        state.add_effect(1, EffectKind::Arp);
+        state.add_effect(1, BuiltinEffect::Arp);
         state.set_effect_param(1, 0, 0, 7);
         state.set_effect_enabled(1, 0, false);
         let settings = &state.project().instruments[1].effects[0];
@@ -1807,7 +1814,7 @@ mod tests {
     #[test]
     fn effect_params_are_saved_clamped() {
         let mut state = effect_state();
-        state.add_effect(1, EffectKind::Arp);
+        state.add_effect(1, BuiltinEffect::Arp);
         state.set_effect_param(1, 0, 9, 0);
         state.set_effect_param(1, 0, 99, 1);
         state.set_effect_param(1, 4, 0, 1);
@@ -1840,7 +1847,7 @@ mod tests {
     #[test]
     fn effect_params_follow_ccs() {
         let mut state = effect_state();
-        state.add_effect(1, EffectKind::Echo);
+        state.add_effect(1, BuiltinEffect::Echo);
         state.set_effect_param_cc(1, 0, 1, Some(0x4A));
         state.set_effect_param_cc(1, 0, 9, Some(0x10));
         state.set_effect_param_cc(1, 3, 0, Some(0x10));
@@ -1894,7 +1901,7 @@ mod tests {
     fn swapping_settings_goes_with_the_remap_and_undoes_with_it() {
         let mut state = effect_state();
         state.project_mut().instruments[1].name = "Bass".into();
-        state.add_effect(1, EffectKind::Echo);
+        state.add_effect(1, BuiltinEffect::Echo);
         state.project_mut().instruments[3].name = "Lead".into();
         let note = Note::new(
             NoteKind::On(NotePitch(60)),

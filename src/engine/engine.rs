@@ -1842,7 +1842,7 @@ mod tests {
     use crate::{
         data::{
             commands::{Command, MidiCommand, PlaybackCommand},
-            effect::EffectKind,
+            effect::BuiltinEffect,
             midi::BEND_CENTER,
             note::NotePitch,
         },
@@ -4356,7 +4356,7 @@ mod tests {
     fn set_effect_param_changes_the_instruments_effect() {
         let mut harness = Harness::new(vec![pattern(2, &[])]);
         let mut chain = MidiEffectChain::new();
-        chain.push(create_effect(&default_settings(EffectKind::Eq)));
+        chain.push(create_effect(&default_settings(BuiltinEffect::Eq)));
         harness
             .engine
             .apply(EngineCommand::SetEffectChain { channel: 2, chain });
@@ -4409,7 +4409,7 @@ mod tests {
 
     /// Puts an arp of steps 0 and 7, a step every `rate` ticks, on channel 3.
     fn arp_on_channel_3(harness: &mut Harness, rate: u8) {
-        let mut settings = default_settings(EffectKind::Arp);
+        let mut settings = default_settings(BuiltinEffect::Arp);
         settings.values[1] = 7;
         settings.values[arp::LENGTH_PARAM] = 2;
         settings.values[arp::RATE_PARAM] = rate;
@@ -4514,7 +4514,7 @@ mod tests {
     #[test]
     fn an_echo_on_a_looping_pattern_releases_every_note() {
         let mut harness = Harness::new(vec![pattern(0x20, &[(0, 0, note("C-4 2 40"))])]);
-        let mut settings = default_settings(EffectKind::Echo);
+        let mut settings = default_settings(BuiltinEffect::Echo);
         settings.values[echo::FEEDBACK_PARAM] = 0xF0;
         let mut chain = MidiEffectChain::new();
         chain.push(create_effect(&settings));
@@ -4548,7 +4548,7 @@ mod tests {
                 (3, 0, command(MidiCommand::ChangeCC, 0x10, 2)),
             ],
         )]);
-        let mut settings = default_settings(EffectKind::Echo);
+        let mut settings = default_settings(BuiltinEffect::Echo);
         settings.param_ccs = vec![None, Some(20)];
         harness.engine.apply(EngineCommand::SetEffectChain {
             channel: 2,
